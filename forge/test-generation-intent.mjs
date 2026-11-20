@@ -17,6 +17,8 @@ function harness(){
   const ctx={
     $:id=>nodes[id],tt:key=>key,refs:new Set(),data:{figs:[]},GAL_I18N:{lang:'zh'},
     ratio:'16:9',zonePriority:'',hasAnalyzedLayout:true,layoutGuide:'style '.repeat(2000),
+    // Declared before the sliced assembly in genOaiImage; false on this non-Gemini route.
+    splitGemini:false,panelsFromPaper:false,slotsOptional:false,
     detailedPrompt:'Detailed reference style. '.repeat(2000)
   };
   runInNewContext(`${targets}\n${helpers}\n${budgets}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createPersonalServer} from './serve-personal-figureforge.mjs';
 
 const {chromium}=await import('../_local/test/node_modules/playwright-core/index.mjs');
-const sections=Array.from({length:12},(_,i)=>({section:`Section ${i+1}`,summary:`Component ${i+1} receives input and emits output to the next stage.`,evidence:`Page ${i+1}`}));
+const sections=Array.from({length:12},(_,i)=>({section:`Section ${i+1}`,summary:`Component ${i+1} receives input and emits output to the next stage. ${'Detailed method explanation. '.repeat(40)}`,evidence:`Page ${i+1}`}));
 const visualModules=Array.from({length:12},(_,i)=>({name:`Component ${i+1}`,role:`Stage ${i+1}`,inputs:[`Input ${i+1}`],outputs:[`Output ${i+1}`],connectsTo:i<11?[`Component ${i+2}`]:[],visual:'icon',evidence:`Page ${i+1}`}));
 const calls=[];
 let rejectCount=false;
@@ -37,17 +37,17 @@ try{
   await page.locator('#pdfFile').setInputFiles({name:'synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nsynthetic fixture')});
   await page.waitForFunction(()=>document.querySelector('#contentModeHint')?.dataset.state==='success',{timeout:15000});
   const paper=await page.locator('#paper').inputValue();
-  // Upstream summary: figure prompt, the first six model-ranked sections, title, abstract; 12,000-character cap.
-  assert.equal((paper.match(/\[Section \d+\]/g)||[]).length,6);
-  assert.match(paper,/\[Section 6\]/);
-  assert.doesNotMatch(paper,/\[Section 7\]|Component 7/);
+  // Figure prompt, every returned section in the model's order, title, abstract; no 6-section or 12,000-character cap.
+  assert.equal((paper.match(/\[Section \d+\]/g)||[]).length,12);
+  assert.match(paper,/\[Section 12\]/);
   assert.equal(paper.startsWith('Figure prompt: Draw all twelve connected components.'),true);
   assert.ok(paper.indexOf('[Section 1]')>paper.indexOf('Figure prompt:'));
-  assert.ok(paper.indexOf('Title: Dense paper')>paper.indexOf('[Section 6]'));
-  assert.ok(paper.indexOf('Abstract highlights: A concise method overview.')>paper.indexOf('Title: Dense paper'));
-  assert.ok(paper.length<=12000);
+  assert.ok(paper.indexOf('[Section 12]')>paper.indexOf('[Section 11]'));
+  assert.ok(paper.indexOf('Title: Dense paper')>paper.indexOf('[Section 12]'));
+  assert.ok(paper.length>12000,`text box is not cut at 12,000, got ${paper.length}`);
+  assert.ok(paper.endsWith('Abstract highlights: A concise method overview.'));
   assert.doesNotMatch(paper,/Drawable module inventory|connects to:/);
-  assert.match(await page.locator('#pdfBudgetStatus').textContent(),/4,500.*kept 6 of 12 returned sections/);
+  assert.match(await page.locator('#pdfBudgetStatus').textContent(),/4,500.*all 12 returned sections kept · [\d,]+ characters \(no 6-section or 12,000-character cap\)/);
   // Upstream parser instruction (English output and the method-only rule kept).
   const instruction=responses[0].input[0].content[1].text;
   assert.match(instruction,/Select the most relevant sections and contiguous passages/);
@@ -67,5 +67,5 @@ try{
   assert.equal(responses.length,1,'generation must not start after failed count');
   assert.match(await page.locator('#parseErr').textContent(),/HTTP 400; unknown_parameter, max_output_tokens/);
   assert.deepEqual(errors,[]);
-  console.log('PASS browser: upstream PDF summary keeps figure prompt and first 6 of 12 sections, and counts GPT input');
+  console.log('PASS browser: PDF summary keeps figure prompt, all 12 sections, title and abstract without the 12,000 cap, and counts GPT input');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

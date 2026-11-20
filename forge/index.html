@@ -595,7 +595,9 @@
       <div class="srow" style="margin-top:0"><div class="tabs" id="modeTabs"><button data-mode="svg" data-i18n="mode.svg"></button><button data-mode="image" class="on" data-i18n="mode.image"></button></div></div>
       <div class="bfield" id="imageProviderRow" style="margin-top:9px"><label class="blab" for="imageProvider" id="imageProviderLabel">位图生成服务商</label><select id="imageProvider"><option value="step1">沿用步骤一</option><option value="gemini" selected>Gemini 原生 API</option></select></div>
       <div class="bfield" id="geminiKeyRow" style="margin-top:9px"><label class="blab" for="geminiKey">Gemini API Key</label><select id="geminiKeySource" aria-label="Gemini API Key source"><option value="default">Default (local file)</option><option value="manual">Manual</option></select><input type="password" id="geminiKey" autocomplete="off" spellcheck="false"></div>
-      <div class="bfield" id="geminiPaperBudgetRow" style="margin-top:9px"><label class="blab" for="geminiPaperBudget" id="geminiPaperBudgetLabel">论文内容上限</label><select id="geminiPaperBudget"><option value="2000">2,000</option><option value="4000" selected>4,000</option><option value="8000">8,000</option><option value="upstream">上游原样（整体 6,000）</option></select></div>
+      <div class="bfield" id="geminiPaperBudgetRow" style="margin-top:9px"><label class="blab" for="geminiPaperBudget" id="geminiPaperBudgetLabel">论文内容上限</label><select id="geminiPaperBudget"><option value="8000">8,000</option><option value="12000">12,000</option><option value="20000">20,000</option><option value="30000">30,000</option><option value="all" selected>全部（不限）</option><option value="upstream">上游原样（整体 6,000）</option></select></div>
+      <div class="bfield" id="panelSourceRow" style="margin-top:9px"><label class="blab" for="panelSource" id="panelSourceLabel">面板数量</label><select id="panelSource"><option value="paper" selected>按论文方法阶段</option><option value="reference">按参考图分区数（上游）</option></select></div>
+      <div class="bfield" id="slotFillRow" style="margin-top:9px"><label class="blab" for="slotFill" id="slotFillLabel">格子填充</label><select id="slotFill"><option value="optional" selected>不强制，内容不够就放大</option><option value="fill">必须填满每个格子（上游）</option></select></div>
       <p class="bnote" id="geminiKeySourceStatus" role="status" hidden></p>
       <p class="bnote" id="imageProviderNote" hidden></p>
       <div class="bfield" id="modelRow" style="margin-top:11px"><span class="blab" id="modelLabel" data-i18n="modelLabel"></span><select id="model"></select></div>
@@ -881,7 +883,15 @@ function syncPersonalLabels(){
   $('#imageProvider').options[0].textContent=refsText('沿用步骤一','Use Step 1 provider');
   $('#imageProvider').options[1].textContent=refsText('Gemini 原生 API','Gemini native API');
   $('#geminiPaperBudgetLabel').textContent=refsText('论文内容上限（字符）','Paper text limit (characters)');
-  $('#geminiPaperBudget').options[3].textContent=refsText('上游原样（整体 6,000）','Upstream (6,000 total)');
+  const optionText=(select,value,zh,en)=>{$(select).querySelector(`option[value="${value}"]`).textContent=refsText(zh,en);};
+  optionText('#geminiPaperBudget','all','全部（不限）','All (no limit)');
+  optionText('#geminiPaperBudget','upstream','上游原样（整体 6,000）','Upstream (6,000 total)');
+  $('#panelSourceLabel').textContent=refsText('面板数量','Panel count');
+  optionText('#panelSource','paper','按论文方法阶段','From the paper\'s method stages');
+  optionText('#panelSource','reference','按参考图分区数（上游）','From reference zones (upstream)');
+  $('#slotFillLabel').textContent=refsText('格子填充','Slot filling');
+  optionText('#slotFill','optional','不强制，内容不够就放大','Optional; enlarge real modules');
+  optionText('#slotFill','fill','必须填满每个格子（上游）','Fill every slot (upstream)');
   syncImageProviderUI();
 }
 syncPersonalLabels();
@@ -1794,13 +1804,13 @@ async function callPdfParserCovered(mode,payload){
     figurePrompt:results.map(r=>r.figurePrompt).filter(Boolean).join('\n\n')};
 }
 function renderPdfSummary(data){
-  // Upstream summary: the first six model-ranked sections, whole text capped at 12,000 characters.
-  const returned=Array.isArray(data.selectedSections)?data.selectedSections.filter(x=>x&&x.summary):[];
-  const sections=returned.slice(0,6);
+  // Upstream layout (figure prompt, sections in the model's relevance order, title, abstract),
+  // without upstream's 6-section and 12,000-character caps: every returned section is kept.
+  const sections=Array.isArray(data.selectedSections)?data.selectedSections.filter(x=>x&&x.summary):[];
   if(!sections.length) throw new Error('解析模型没有返回相关章节摘要');
   const pieces=[data.figurePrompt&&`Figure prompt: ${data.figurePrompt}`,sections.map(x=>`[${x.section||'Relevant section'}] ${x.summary}${x.evidence?`\nEvidence: ${x.evidence}`:''}`).join('\n\n'),data.title&&`Title: ${data.title}`,data.abstract&&`Abstract highlights: ${data.abstract}`].filter(Boolean);
-  $('#paper').value=pieces.join('\n\n').slice(0,12000);
-  $('#pdfBudgetStatus').textContent+=` · kept ${sections.length} of ${returned.length} returned sections (upstream limit 6) · ${$('#paper').value.length.toLocaleString()} characters retained (upstream limit 12,000)`;
+  $('#paper').value=pieces.join('\n\n');
+  $('#pdfBudgetStatus').textContent+=` · all ${sections.length} returned sections kept · ${$('#paper').value.length.toLocaleString('en-US')} characters (no 6-section or 12,000-character cap)`;
 }
 function setParseStatus(state){
   const el=$('#contentModeHint'); el.dataset.state=state;
@@ -2230,11 +2240,15 @@ document.querySelectorAll('#modeTabs button').forEach(b=>b.onclick=async ()=>{
   await populateModels();
   syncPassUI();
 });
+$('#geminiPaperBudget').addEventListener('change',()=>syncImageProviderUI());
 function syncImageProviderUI(){
   const image=mode==='image',gemini=image&&$('#imageProvider').value==='gemini';
   $('#imageProviderRow').hidden=!image;
   $('#geminiKeyRow').hidden=!gemini;
   $('#geminiPaperBudgetRow').hidden=!gemini;
+  // Panel count and slot filling apply to the split Gemini prompt; "upstream" keeps upstream wording.
+  $('#panelSourceRow').hidden=$('#slotFillRow').hidden=!gemini;
+  $('#panelSource').disabled=$('#slotFill').disabled=$('#geminiPaperBudget').value==='upstream';
   $('#geminiKeySourceStatus').hidden=!gemini||$('#geminiKeySource').value!=='default';
   $('#imageProviderNote').hidden=!image&&$('#imageProvider').value!=='gemini';
   $('#imageProviderNote').textContent=!image&&$('#imageProvider').value==='gemini'
@@ -6547,6 +6561,14 @@ function fitImagePrompt(text,budget,available){
 function withoutEvidenceLines(content){
   return String(content||'').split('\n').filter(line=>!/^\s*(?:Evidence|证据)\s*[:：]/i.test(line)).join('\n');
 }
+// Split Gemini route: the editor text in its own order (the parser ranks sections by relevance
+// to drawing). A limit cuts from the tail; the figure prompt block is never cut.
+function orderedImagePaper(content,limit){
+  const text=String(content||'').trim();
+  if(!Number.isFinite(limit)) return text;
+  const blockEnd=/^figure prompt\s*:/i.test(text) ? text.search(/\n\s*\n(?=\[|Title:|Abstract highlights:)/) : 0;
+  return text.slice(0,Math.max(blockEnd<0?text.length:blockEnd,limit)).trimEnd();
+}
 function prioritizedImagePaper(content,budget,available){
   const methodOnly=['pipeline','architecture'].includes($('#target').value);
   const paragraphs=String(content||'').split(/\n\s*\n/).map((text,index)=>({text:text.trim(),index})).filter(x=>x.text);
@@ -6567,8 +6589,8 @@ function prioritizedImagePaper(content,budget,available){
   }
   return selected.join('\n\n');
 }
-// Upstream zone plan (role names and 1600x900 bbox), unchanged.
-function compactImageGuide(j){
+// Zone plan (role names and 1600x900 bbox): upstream wording, or layout vocabulary when panels follow the paper.
+function compactImageGuide(j,panelsFromPaper=false){
   if(!j || !Array.isArray(j.layoutBlueprint)) return '';
   const zones=j.layoutBlueprint.slice(0,16).map(z=>{
     if(!z || typeof z!=='object') return '';
@@ -6581,7 +6603,10 @@ function compactImageGuide(j){
     : j.palette && typeof j.palette==='object'
       ? ['background','primary','accent','neutral'].map(k=>j.palette[k]).filter(Boolean).slice(0,5).join(',')
       : '';
-  return zones.length ? `Internal composition plan, never visible text. bbox=(x,y,width,height) on the source 1600x900 grid; preserve these precise relative positions and sizes when scaling to the selected aspect ratio. Adjust spacing/sizes only as needed to fill the full rectangle with even margins; no missing corner. Never print bbox values, Zone IDs or planning instructions; visible labels must name paper components: ${zones.join(' | ')}.\n${palette?`Palette: ${palette}.\n`:''}` : '';
+  const lead=panelsFromPaper
+    ? 'Internal reference zone plan, never visible text. These zone roles and bbox=(x,y,width,height) on the source 1600x900 grid show how the references organise and proportion their panels; reuse those arrangement ideas, but the number and order of panels follow the paper\'s method stages. Fill the full rectangle with even margins; no missing corner.'
+    : 'Internal composition plan, never visible text. bbox=(x,y,width,height) on the source 1600x900 grid; preserve these precise relative positions and sizes when scaling to the selected aspect ratio. Adjust spacing/sizes only as needed to fill the full rectangle with even margins; no missing corner.';
+  return zones.length ? `${lead} Never print bbox values, Zone IDs or planning instructions; visible labels must name paper components: ${zones.join(' | ')}.\n${palette?`Palette: ${palette}.\n`:''}` : '';
 }
 function selectImageRoute(route){
   const status=imageRoutes.status(route);
@@ -6625,25 +6650,39 @@ async function genOaiImage(base,model,key,content,p,refIds,layoutGuide,attempted
     : '';
   const logicalCanvas=figureCanvas(ratio);
   const hasAnalyzedLayout=passMode==='two' && !!analysis?.j;
-  const zonePriority=compactImageGuide(hasAnalyzedLayout?analysis.j:null);
+  // Native Gemini (default): style instructions and reference analysis are sent whole;
+  // only the paper text has its own limit. "upstream" keeps the single 6,000-character budget.
+  const splitGemini=p==='gemini' && $('#geminiPaperBudget').value!=='upstream';
+  const panelsFromPaper=splitGemini && $('#panelSource').value==='paper';
+  const slotsOptional=splitGemini && $('#slotFill').value==='optional';
+  const zonePriority=compactImageGuide(hasAnalyzedLayout?analysis.j:null,panelsFromPaper);
   const detailedPrompt = `Required canvas aspect ratio ${ratio}; compose on a ${logicalCanvas.width}×${logicalCanvas.height} logical layout grid. Requested output resolution ${resolution} is independent of the canvas ratio. Preserve this canvas shape and render crisp legible details.\n${zonePriority}\n${guide}`
     + `${tg.img}. Derive a fresh composition from the recurring visual grammar shared by all supplied references; no single reference is a master and no reference is privileged by upload order. `
-    + `Mirror the common panel divisions, relative proportions, nesting, reading direction, spacing rhythm, palette, stroke language, arrow language and visual density, while inventing new paper-specific contents. `
-    + `When the references support it, use 3-5 dense panels with thick outer containers and finer module borders, mixed solid/dashed frames, and a meaningful visual element in every slot. `
+    + (panelsFromPaper
+      ? `Mirror the common nesting, spacing rhythm, palette, stroke language, arrow language and visual density, while inventing new paper-specific contents. `
+        + `PANEL COUNT COMES FROM THE PAPER: draw one panel per method stage that the paper content below describes, in the order of its figure prompt; the reference zone count is a pattern, not a quota, so never add a panel to match it and never draw the same stage twice. `
+        + `Use thick outer containers with finer module borders and mixed solid/dashed frames, as the references do. `
+      : `Mirror the common panel divisions, relative proportions, nesting, reading direction, spacing rhythm, palette, stroke language, arrow language and visual density, while inventing new paper-specific contents. `
+        + `When the references support it, use 3-5 dense panels with thick outer containers and finer module borders, mixed solid/dashed frames${slotsOptional?'':', and a meaningful visual element in every slot'}. `)
     + `Do not copy any one reference's exact composition, subject matter, text, thumbnails, icons or image pixels, and do not create a generic empty grid. `
     + `Publication-quality scientific figure for a top-tier ML paper. `
     + `Do not add any figure-wide title banner or standalone title row, even if a reference has one. Begin with the actual diagram panels. `
-    + `Use the recurring zone count, order, relative widths/heights and module-slot density from the design contract, allowing a new arrangement that combines the shared structure. `
-    + `Do not collapse the shared structure into a sparse or symmetric generic grid. Treat the blueprint as a construction plan; every defined slot must receive `
-    + `one concrete content module from this paper. Preserve nesting, but resize and reflow modules to fill the full rectangular composition. Headers must name actual paper components, never blueprint zone names or coordinates. `
-    + `Use nested grouping where the shared blueprint shows it: section containers, grouping frames and module boxes are not interchangeable. `
-    + `Inside each prescribed slot, use the module kind named by the blueprint — illustration, mini chart, table, formula, photo thumbnail, icon, `
-    + `matrix, timeline or flow strip — and keep its footprint and alignment. Do not collapse several slots into one large generic card. `
-    + `FILL EVERY SECTION, BUT NEVER WITH COPIES. Each section's interior should be occupied by module `
-    + `boxes, not left as a large empty area; what must not happen is filling it with near-identical `
-    + `blocks. Make the contents of neighbouring boxes genuinely different in kind: an icon module, a `
-    + `small chart or plot, a formula, a matrix or grid, a diagram fragment, a photo thumbnail, a `
-    + `flow strip, a table. `
+    + (panelsFromPaper ? '' : `Use the recurring zone count, order, relative widths/heights and module-slot density from the design contract, allowing a new arrangement that combines the shared structure. `)
+    + (slotsOptional
+      ? `SLOTS ARE OPTIONAL: use a blueprint slot only for a real module from this paper. When the paper has fewer modules than slots, merge or drop slots and enlarge the real modules; never repeat a module or invent one to fill space. Headers must name actual paper components, never blueprint zone names or coordinates. `
+        + `Use nested grouping where the shared blueprint shows it: section containers, grouping frames and module boxes are not interchangeable. `
+        + `Use a blueprint module kind — illustration, mini chart, table, formula, photo thumbnail, icon, matrix, timeline or flow strip — only where the paper content actually describes that kind of thing. `
+        + `NEVER WITH COPIES: neighbouring boxes must show different paper content, never near-identical blocks. `
+      : `Do not collapse the shared structure into a sparse or symmetric generic grid. Treat the blueprint as a construction plan; every defined slot must receive `
+        + `one concrete content module from this paper. Preserve nesting, but resize and reflow modules to fill the full rectangular composition. Headers must name actual paper components, never blueprint zone names or coordinates. `
+        + `Use nested grouping where the shared blueprint shows it: section containers, grouping frames and module boxes are not interchangeable. `
+        + `Inside each prescribed slot, use the module kind named by the blueprint — illustration, mini chart, table, formula, photo thumbnail, icon, `
+        + `matrix, timeline or flow strip — and keep its footprint and alignment. Do not collapse several slots into one large generic card. `
+        + `FILL EVERY SECTION, BUT NEVER WITH COPIES. Each section's interior should be occupied by module `
+        + `boxes, not left as a large empty area; what must not happen is filling it with near-identical `
+        + `blocks. Make the contents of neighbouring boxes genuinely different in kind: an icon module, a `
+        + `small chart or plot, a formula, a matrix or grid, a diagram fragment, a photo thumbnail, a `
+        + `flow strip, a table. `)
     + `Every element must earn its place by being relevant to THIS paper: take the modules and parts of `
     + `the reference figures as your vocabulary, but fill them with the components, variables, stages `
     + `${methodOnly?'and method outputs':'and results'} that the paper content below actually describes. An element that could belong to any `
@@ -6675,9 +6714,11 @@ async function genOaiImage(base,model,key,content,p,refIds,layoutGuide,attempted
     + `Line weight and line style carry meaning here: draw each panel's outer container border clearly `
     + `THICKER than the module boxes inside it, and vary the strokes — dashed borders for optional, `
     + `conceptual or repeated blocks, solid borders for concrete modules — so groups stay distinct. `
-    + `Follow the shared section division, colour palette, box shapes, border weights `
-    + `and arrow style: mirror the common topology, density and spacing rhythm while using the paper content below `
-    + `to populate new semantic roles. `
+    + (panelsFromPaper
+      ? `Follow the references' colour palette, box shapes, border weights and arrow style, and their density and spacing rhythm, while the paper content below sets the panels and their roles. `
+      : `Follow the shared section division, colour palette, box shapes, border weights `
+        + `and arrow style: mirror the common topology, density and spacing rhythm while using the paper content below `
+        + `to populate new semantic roles. `)
     + `Exact wording is secondary to layout richness because Step 4 will edit labels later. Use short readable `
     + `English labels or clean editable-looking label slots; never spend composition budget on paragraphs or `
     + `let uncertain text reduce the number of visual modules. `
@@ -6711,9 +6752,6 @@ async function genOaiImage(base,model,key,content,p,refIds,layoutGuide,attempted
   const suffix=methodOnly?'\n'+METHOD_ONLY_FINAL_RULE:'';
   const paperReserve=Math.min(imagePromptSize(content,budget),Math.floor(budget.limit*(budget.unit==='tokens'?.2:.35)));
   const paperHeader='\nPaper content (figure-critical facts first):\n';
-  // Native Gemini (default): style instructions and reference analysis are sent whole;
-  // only the paper text has its own limit. "upstream" keeps the single 6,000-character budget.
-  const splitGemini=p==='gemini' && $('#geminiPaperBudget').value!=='upstream';
   if(!splitGemini && imagePromptSize(intent+paperHeader+suffix,budget)+paperReserve>=budget.limit){
     throw new Error(GAL_I18N.lang==='en'
       ? 'The drawing intent is too long for this image model. Shorten it or choose another model.'
@@ -6727,12 +6765,12 @@ async function genOaiImage(base,model,key,content,p,refIds,layoutGuide,attempted
   let imgPrompt=intent+fittedBase+paperHeader+paper+suffix;
   let promptStatus=`Bitmap prompt: ${imagePromptSize(imgPrompt,budget).toLocaleString('en-US')} / ${budget.limit.toLocaleString('en-US')} ${budget.unit==='chars'?'characters':'tokens'} (upstream budget) · paper text sent: ${paper.length.toLocaleString('en-US')} of ${content.length.toLocaleString('en-US')} characters`;
   if(splitGemini){
-    const paperLimit=Number($('#geminiPaperBudget').value);
-    const paperSource=withoutEvidenceLines(content);
-    const geminiPaper=prioritizedImagePaper(paperSource,{unit:'chars',limit:paperLimit},paperLimit);
+    const paperLimit=$('#geminiPaperBudget').value==='all' ? Infinity : Number($('#geminiPaperBudget').value);
+    const paperSource=withoutEvidenceLines(content).trim();
+    const geminiPaper=orderedImagePaper(paperSource,paperLimit);
     const referenceChars=(zonePriority+guide).length;
     imgPrompt=intent+detailedPrompt+paperHeader+geminiPaper+suffix;
-    promptStatus=`Gemini prompt: ${imgPrompt.length.toLocaleString('en-US')} characters · style instructions ${(detailedPrompt.length-referenceChars).toLocaleString('en-US')} + reference analysis ${referenceChars.toLocaleString('en-US')} (uncut) · paper text ${geminiPaper.length.toLocaleString('en-US')} / ${paperLimit.toLocaleString('en-US')} limit (${paperSource.length.toLocaleString('en-US')} available after removing Evidence lines)`;
+    promptStatus=`Gemini prompt: ${imgPrompt.length.toLocaleString('en-US')} characters · style instructions ${(detailedPrompt.length-referenceChars).toLocaleString('en-US')} + reference analysis ${referenceChars.toLocaleString('en-US')} (uncut) · paper text ${geminiPaper.length.toLocaleString('en-US')} of ${paperSource.length.toLocaleString('en-US')} characters (limit: ${Number.isFinite(paperLimit)?paperLimit.toLocaleString('en-US'):'all'}; Evidence lines removed) · panels from ${panelsFromPaper?'paper':'references'} · slots ${slotsOptional?'optional':'must be filled'}`;
   }
   let body;
   $('#imageBudgetStatus').textContent=promptStatus;

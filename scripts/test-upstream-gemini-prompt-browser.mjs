@@ -4,9 +4,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createPersonalServer} from './serve-personal-figureforge.mjs';
 
-// Upstream Step 1-3 prompts on the personal local base: reference analysis keeps
-// panel/zone names and roles, and the native Gemini prompt uses upstream's
-// 6,000-character budget with the personal figure rules still present.
+// Native Gemini prompt on the upstream-prompts base: reference panel/zone names and
+// roles always reach Gemini; the paper text is sent whole (or cut from the tail at a
+// chosen limit); panel count and slot filling can follow the paper or the references;
+// "upstream" keeps the single 6,000-character budget.
 const {chromium}=await import('../_local/test/node_modules/playwright-core/index.mjs');
 let imageBase64='';
 const geminiCalls=[];
@@ -70,8 +71,13 @@ try{
   await page.locator('#geminiKeySource').selectOption('manual');
   await page.locator('#geminiKey').fill('mock-gemini-key');
   await page.locator('#imageResolution').selectOption('1K');
-  const sections=Array.from({length:12},(_,i)=>`[Section ${i+1}] Stage ${i+1} transforms features with a ${'long detailed explanation '.repeat(30)}\nEvidence: page ${i+1}`);
-  const paperText=['Figure prompt: Draw a retriever feeding a reasoner that writes the answer.',...sections,'Title: Retrieval Reasoner','Abstract highlights: A retriever and a reasoner.'].join('\n\n');
+  // Figure prompt has several paragraphs; section 7 starts with a keyword the old scorer promoted.
+  const figurePrompt=['Figure prompt: Draw a retriever feeding a reasoner that writes the answer.',
+    'STAGE 1 — input: the query enters the retriever.',
+    'AUXILIARY STRIP — matched camera-height pairs built for training.'].join('\n\n');
+  const sections=Array.from({length:12},(_,i)=>`[Section ${i+1}${i===6?' Method':''}] Stage ${i+1} transforms features with a ${'long detailed explanation '.repeat(45)}\nEvidence: page ${i+1}`);
+  const paperText=[figurePrompt,...sections,'Title: Retrieval Reasoner','Abstract highlights: A retriever and a reasoner.'].join('\n\n');
+  const noEvidence=paperText.split('\n').filter(line=>!/^Evidence:/.test(line)).join('\n');
   await page.locator('#paper').fill(paperText);
   const generate=async()=>{
     const before=geminiCalls.length;
@@ -84,38 +90,69 @@ try{
     return geminiCalls.at(-1).contents[0].parts;
   };
   const paperPart=text=>text.split('\nPaper content (figure-critical facts first):\n')[1].split('\nFinal method-only rule')[0];
+  const upstreamPanels=[/Use the recurring zone count/,/preserve these precise relative positions/];
+  const upstreamSlots=[/every defined slot must receive/,/FILL EVERY SECTION/,/use the module kind named by the blueprint/];
 
-  // Default for native Gemini: full style instructions and full reference analysis, paper text capped at 4,000.
-  assert.equal(await page.locator('#geminiPaperBudget').inputValue(),'4000');
-  assert.equal(await page.locator('#geminiPaperBudgetRow').isVisible(),true);
-  const split=(await generate())[0].text;
-  assert.match(split,/FILL EVERY SECTION/,'upstream detailed style instructions are no longer cut');
-  assert.match(split,/Retrieval Panel — shows the memory bank lookup/,'reference panel names and roles reach Gemini');
-  assert.match(split,/Three dense panels: a retrieval panel/,'reference description reaches Gemini');
-  assert.match(split,/Memory Bank Slot bbox=\(20,80,480,380\)/);
-  assert.match(split,/COMPOSITION RULES/);
-  assert.match(split,/Comic Sans MS/);
-  const splitPaper=paperPart(split);
-  assert.ok(splitPaper.length<=4000&&splitPaper.length>3000,`paper text within the 4,000 limit, got ${splitPaper.length}`);
-  assert.ok(splitPaper.startsWith('Figure prompt: Draw a retriever feeding a reasoner'));
-  assert.doesNotMatch(split,/Evidence:/,'evidence lines stay in the editor only');
-  assert.match(await page.locator('#imageBudgetStatus').textContent(),/paper text [\d,]+ \/ 4,000 limit.*Gemini input incl\. images: 3,200/);
+  // Defaults: the whole editor text (minus Evidence lines) in its own order; panels from the paper; slots optional.
+  assert.deepEqual(await page.locator('#geminiPaperBudget option').evaluateAll(o=>o.map(x=>x.value)),['8000','12000','20000','30000','all','upstream']);
+  assert.equal(await page.locator('#geminiPaperBudget').inputValue(),'all');
+  assert.equal(await page.locator('#panelSource').inputValue(),'paper');
+  assert.equal(await page.locator('#slotFill').inputValue(),'optional');
+  for(const id of ['#geminiPaperBudgetRow','#panelSourceRow','#slotFillRow']) assert.equal(await page.locator(id).isVisible(),true,id);
+  const full=(await generate())[0].text;
+  assert.equal(paperPart(full),noEvidence,'all paper text is sent unchanged and in editor order');
+  assert.match(full,/Retrieval Panel — shows the memory bank lookup/,'reference panel names and roles still reach Gemini');
+  assert.match(full,/Memory Bank Slot bbox=\(20,80,480,380\)/);
+  assert.match(full,/PANEL COUNT COMES FROM THE PAPER/);
+  assert.match(full,/SLOTS ARE OPTIONAL/);
+  for(const re of [...upstreamPanels,...upstreamSlots]) assert.doesNotMatch(full,re);
+  assert.match(full,/COMPOSITION RULES/);
+  assert.match(full,/Comic Sans MS/);
+  assert.match(await page.locator('#imageBudgetStatus').textContent(),/paper text ([\d,]+) of \1 characters \(limit: all;.*panels from paper · slots optional · Gemini input incl\. images: 3,200/);
 
-  const wide=paperPart((await (async()=>{await page.locator('#geminiPaperBudget').selectOption('8000');return generate();})())[0].text);
-  assert.ok(wide.length<=8000&&wide.length>7000,`paper text within the 8,000 limit, got ${wide.length}`);
+  // A limit keeps the figure prompt whole, then the editor's order, cut from the tail (no keyword reordering).
+  await page.locator('#geminiPaperBudget').selectOption('8000');
+  const capped=paperPart((await generate())[0].text);
+  assert.ok(capped.length<=8000&&capped.length>7000,`paper text within the 8,000 limit, got ${capped.length}`);
+  assert.ok(noEvidence.startsWith(capped),'a capped paper text is a prefix of the editor text');
+  assert.match(capped,/AUXILIARY STRIP — matched camera-height pairs/);
+  assert.doesNotMatch(capped,/Title: Retrieval Reasoner/);
 
-  // "Upstream" keeps the original single 6,000-character budget.
+  // A figure prompt longer than the limit is never cut.
+  const longPrompt='Figure prompt: '+'Stage detail with modules and arrows. '.repeat(250);
+  await page.locator('#paper').fill(longPrompt+'\n\n'+sections.join('\n\n'));
+  assert.equal(paperPart((await generate())[0].text),longPrompt.trim(),'the whole figure prompt and nothing else');
+  await page.locator('#paper').fill(paperText);
+
+  // Each upstream behaviour can be chosen on its own.
+  await page.locator('#geminiPaperBudget').selectOption('all');
+  await page.locator('#panelSource').selectOption('reference');
+  const mixed=(await generate())[0].text;
+  for(const re of upstreamPanels) assert.match(mixed,re);
+  for(const re of upstreamSlots) assert.doesNotMatch(mixed,re);
+  assert.match(mixed,/SLOTS ARE OPTIONAL/);
+  await page.locator('#slotFill').selectOption('fill');
+  const upstreamWording=(await generate())[0].text;
+  for(const re of [...upstreamPanels,...upstreamSlots]) assert.match(upstreamWording,re);
+  assert.doesNotMatch(upstreamWording,/PANEL COUNT COMES FROM THE PAPER|SLOTS ARE OPTIONAL/);
+  await page.locator('#panelSource').selectOption('paper');
+  await page.locator('#slotFill').selectOption('optional');
+
+  // "Upstream" keeps the original single 6,000-character budget and upstream wording.
   await page.locator('#geminiPaperBudget').selectOption('upstream');
+  assert.equal(await page.locator('#panelSource').isDisabled(),true);
+  assert.equal(await page.locator('#slotFill').isDisabled(),true);
   const parts=await generate();
-  assert.equal(analysisBodies.length,3,'two-stage mode analyzes the drawn references on every draft');
+  assert.equal(analysisBodies.length,6,'two-stage mode analyzes the drawn references on every draft');
   const text=parts[0].text;
   assert.doesNotMatch(text,/FILL EVERY SECTION/);
   assert.equal(parts.filter(part=>part.inlineData).length,3,'the analysis-selected references reach Gemini');
   assert.ok(text.length<=6000,`upstream 6,000-character prompt budget, got ${text.length}`);
   assert.match(text,/COMPOSITION RULES/);
   assert.match(text,/Internal composition plan, never visible text/);
+  assert.match(text,/preserve these precise relative positions/);
   assert.match(text,/Memory Bank Slot bbox=\(20,80,480,380\)/,'reference zone names and roles are carried into the prompt');
-  assert.doesNotMatch(text,/preserve every zone/);
+  assert.doesNotMatch(text,/PANEL COUNT COMES FROM THE PAPER|SLOTS ARE OPTIONAL/);
   assert.match(text,/Figure prompt: Draw a retriever feeding a reasoner/);
   assert.doesNotMatch(text,/\[Section 12\]/,'low-priority paper text is cut by the upstream budget');
   assert.match(text,/must be English/);
@@ -126,5 +163,5 @@ try{
   assert.match(status,new RegExp(`Bitmap prompt: ${text.length.toLocaleString('en-US')} / 6,000 characters`));
   assert.match(status,new RegExp(`paper text sent: [\\d,]+ of ${paperText.length.toLocaleString('en-US')} characters`));
   assert.deepEqual(errors,[]);
-  console.log('PASS browser: Gemini split budget (full style and reference analysis, 4,000/8,000 paper limit, no evidence lines) and the upstream 6,000-character option');
+  console.log('PASS browser: Gemini sends all paper text in editor order by default (figure prompt never cut), 8k-30k limits cut from the tail, panel-count and slot-filling choices, and the upstream 6,000-character option');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

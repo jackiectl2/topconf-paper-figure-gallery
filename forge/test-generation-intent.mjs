@@ -4,6 +4,7 @@ import {runInNewContext} from 'node:vm';
 import {test} from 'node:test';
 
 const source=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+const MEASURED_RESULTS_RULE='Measured-results rule: diagnosis, evaluation and benchmark steps may appear as ordinary process boxes, but draw no measured result values, result tables or result charts.';
 const targetsStart=source.indexOf('const TARGETS = {');
 const targets=source.slice(targetsStart,source.indexOf('\n};',targetsStart)+3);
 const helpers=source.slice(source.indexOf('function generationIntent('),source.indexOf('\nconst SVG_SYS'));
@@ -56,16 +57,31 @@ for(const target of ['overview','architecture','pipeline','results','custom']){
         if(target!=='custom') assert.ok(!prompt.includes(nodes['#targetDesc'].value));
       }
       if(target==='pipeline'||target==='architecture'){
-        assert.match(bitmap,/without empirical results|Do not add a Results stage/);
+        for(const prompt of [svg,bitmap]){
+          assert.doesNotMatch(prompt,/method output|method-output|Results stage|evaluation panels|Ignore any source request|Final method-only rule/);
+          assert.ok(prompt.lastIndexOf(MEASURED_RESULTS_RULE)>prompt.indexOf('input passes through encoder'));
+        }
         assert.doesNotMatch(bitmap,/method and results|results that the paper content|result thumbnail/);
-        assert.ok(bitmap.lastIndexOf('Final method-only rule:')>bitmap.indexOf('input passes through encoder'));
-        assert.ok(svg.lastIndexOf('Final method-only rule:')>svg.indexOf('input passes through encoder'));
-      }
+      } else for(const prompt of [svg,bitmap]) assert.ok(!prompt.includes(MEASURED_RESULTS_RULE));
       const budget=ctx.imagePromptBudget(model);
       assert.ok(ctx.imagePromptSize(bitmap,budget)<=budget.limit);
     });
   }
 }
+
+test('pipeline and architecture descriptions no longer ban evaluation stages',()=>{
+  const {ctx}=harness();
+  assert.equal(ctx.targets.pipeline.instr,'Show stages from input to output, including branches, loops, or feedback where the paper supports them. Follow the reference design contract for layout, direction, containers, and arrows.');
+  assert.equal(ctx.targets.architecture.instr,'Show the model components, hierarchy, data flow, and connections. Follow the reference design contract for component count, nesting, panel division, and reading direction.');
+});
+
+test('pipeline paper text keeps evaluation paragraphs at their upstream priority',()=>{
+  const fn=source.slice(source.indexOf('function prioritizedImagePaper('),source.indexOf('function compactImageGuide('));
+  const ctx={$:()=>({value:'pipeline'}),imagePromptSize:t=>t.length,fitImagePrompt:(t,_b,n)=>t.slice(0,Math.max(0,n))};
+  runInNewContext(fn+'\nthis.pick=prioritizedImagePaper;',ctx);
+  const picked=ctx.pick('Background: context.\n\nEvaluation: score answers on spatial benchmarks by accuracy.',{},1000);
+  assert.ok(picked.startsWith('Evaluation:'),picked);
+});
 
 test('reference analysis drops a top title banner before building generation guides',()=>{
   const omit=source.slice(source.indexOf('function omitGlobalTitle('),source.indexOf('function jsonCandidateSlices('));

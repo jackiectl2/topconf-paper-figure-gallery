@@ -48,12 +48,15 @@ try{
   assert.ok(paper.endsWith('Abstract highlights: A concise method overview.'));
   assert.doesNotMatch(paper,/Drawable module inventory|connects to:/);
   assert.match(await page.locator('#pdfBudgetStatus').textContent(),/4,500.*all 12 returned sections kept · [\d,]+ characters \(no 6-section or 12,000-character cap\)/);
-  // Upstream parser instruction (English output and the method-only rule kept).
+  // Upstream parser instruction (English output; measured results excluded, procedures kept).
   const instruction=responses[0].input[0].content[1].text;
   assert.match(instruction,/Select the most relevant sections and contiguous passages/);
   assert.doesNotMatch(instruction,/every distinct section|visualModules/);
   assert.match(instruction,/Write EVERY generated string value in English/);
-  assert.match(instruction,/Exclude empirical results/);
+  // Pipeline figures: measured result values stay out; diagnosis and evaluation procedures stay in.
+  assert.match(instruction,/Do not include measured results/);
+  assert.match(instruction,/Keep diagnosis, evaluation, benchmark comparison and scoring procedures as process steps/);
+  assert.doesNotMatch(instruction,/Exclude empirical results|benchmark comparisons, performance|evaluation figures|End the drawing at the method output/);
   assert.equal(calls.length,1);
   assert.equal(calls[0].url,'https://api.openai.com/v1/responses/input_tokens');
   assert.equal(calls[0].headers.Authorization,'Bearer fake-test-key');

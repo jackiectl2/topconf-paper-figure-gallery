@@ -89,7 +89,8 @@ try{
     await page.waitForFunction(()=>document.querySelector('#out img[data-step3-output="true"]')&&!document.querySelector('#genBtn').disabled,{timeout:45000});
     return geminiCalls.at(-1).contents[0].parts;
   };
-  const paperPart=text=>text.split('\nPaper content (figure-critical facts first):\n')[1].split('\nFinal method-only rule')[0];
+  const MEASURED_RESULTS_RULE='Measured-results rule: diagnosis, evaluation and benchmark steps may appear as ordinary process boxes, but draw no measured result values, result tables or result charts.';
+  const paperPart=text=>text.split('\nPaper content (figure-critical facts first):\n')[1].split('\n'+MEASURED_RESULTS_RULE)[0];
   const upstreamPanels=[/Use the recurring zone count/,/preserve these precise relative positions/];
   const upstreamSlots=[/every defined slot must receive/,/FILL EVERY SECTION/,/use the module kind named by the blueprint/];
 
@@ -107,6 +108,11 @@ try{
   assert.doesNotMatch(full,/PANEL COUNT COMES FROM THE PAPER|SLOTS ARE OPTIONAL/);
   assert.match(full,/COMPOSITION RULES/);
   assert.match(full,/Comic Sans MS/);
+  // Pipeline figures: evaluation steps may be drawn, measured results may not, and nothing points Gemini at a "method output".
+  assert.doesNotMatch(full,/method output|method-output|Final method-only rule|Results stage|evaluation panels|Ignore any source request|result thumbnail/);
+  assert.match(full,/a small example-image thumbnail beside its stage/);
+  assert.match(full,/name the variable, the stage, the metric or the component it stands for/);
+  assert.ok(full.includes('\n'+MEASURED_RESULTS_RULE),'the measured-results rule follows the paper text');
   assert.match(await page.locator('#imageBudgetStatus').textContent(),/paper text ([\d,]+) of \1 characters \(limit: all;.*panels from references · slots must be filled · Gemini input incl\. images: 3,200/);
 
   // A limit keeps the figure prompt whole, then the editor's order, cut from the tail (no keyword reordering).
@@ -160,7 +166,8 @@ try{
   assert.match(text,/must be English/);
   assert.match(text,/Comic Sans MS/);
   assert.match(text,/figure-wide title banner/);
-  assert.match(text,/Final method-only rule/);
+  assert.ok(text.includes(MEASURED_RESULTS_RULE));
+  assert.doesNotMatch(text,/method output|method-output|Final method-only rule/);
   const status=await page.locator('#imageBudgetStatus').textContent();
   assert.match(status,new RegExp(`Bitmap prompt: ${text.length.toLocaleString('en-US')} / 6,000 characters`));
   assert.match(status,new RegExp(`paper text sent: [\\d,]+ of ${paperText.length.toLocaleString('en-US')} characters`));

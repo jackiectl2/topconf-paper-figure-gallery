@@ -111,9 +111,11 @@ try{
   const downloadPromise=page.waitForEvent('download');
   await page.locator('#dlImg').click();
   const download=await downloadPromise;
-  assert.match(download.suggestedFilename(),/^figure-forge-[\w-]+-draft\.zip$/);
+  const stem=download.suggestedFilename().match(/^(figure-forge-[a-z]{3}\d{2}-\d{4})-nosvg\.zip$/)?.[1];
+  assert.ok(stem,download.suggestedFilename());
   const zip=readFileSync(await download.path());
-  const record=JSON.parse(zipEntry(zip,'references.json').toString());
+  const record=JSON.parse(zipEntry(zip,stem+'-references.json').toString());
+  assert.equal(record.outputFile,stem+'-nosvg.png');
   assert.equal(record.outputKind,'step3-bitmap');
   assert.equal(record.selectedReferenceIds.length,4);
   assert.equal(record.analysisReferenceIds.length,4);

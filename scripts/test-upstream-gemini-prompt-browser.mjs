@@ -100,6 +100,18 @@ try{
   assert.equal(await page.locator('#panelSource').inputValue(),'reference');
   assert.equal(await page.locator('#slotFill').inputValue(),'fill');
   for(const id of ['#geminiPaperBudgetRow','#panelSourceRow','#slotFillRow']) assert.equal(await page.locator(id).isVisible(),true,id);
+  // The three Gemini dropdowns use the same white bordered box as the Bitmap provider select.
+  const boxStyle=sel=>page.locator(sel).evaluate(e=>{const s=getComputedStyle(e);return [s.borderTopWidth,s.borderTopStyle,s.borderTopColor,s.borderRadius,s.paddingLeft,s.backgroundColor].join(' ');});
+  const providerBox=await boxStyle('#imageProvider');
+  assert.match(providerBox,/^1px solid/);
+  for(const id of ['#geminiPaperBudget','#panelSource','#slotFill']) assert.equal(await boxStyle(id),providerBox,id);
+  // The padded box must still fit the longest option (no clipped "upstream").
+  for(const id of ['#geminiPaperBudget','#panelSource','#slotFill']){
+    const fit=await page.locator(id).evaluate(e=>{const cs=getComputedStyle(e),c=document.createElement('canvas').getContext('2d');
+      c.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      return {width:e.getBoundingClientRect().width,need:Math.max(...[...e.options].map(o=>c.measureText(o.text).width))+parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+16};});
+    assert.ok(fit.width>=fit.need,`${id} is ${fit.width}px but needs ${fit.need}px`);
+  }
   const full=(await generate())[0].text;
   assert.equal(paperPart(full),noEvidence,'all paper text is sent unchanged and in editor order');
   assert.match(full,/Retrieval Panel — shows the memory bank lookup/,'reference panel names and roles still reach Gemini');

@@ -16,6 +16,27 @@ function zipEntry(zip,name){
   throw new Error('Missing ZIP entry: '+name);
 }
 
+function zipNames(zip){
+  const names=[];
+  for(let pos=0;pos<zip.length-30;){
+    if(zip.readUInt32LE(pos)!==0x04034b50)break;
+    const size=zip.readUInt32LE(pos+18),nameSize=zip.readUInt16LE(pos+26),extraSize=zip.readUInt16LE(pos+28);
+    names.push(zip.subarray(pos+30,pos+30+nameSize).toString());
+    pos+=30+nameSize+extraSize+size;
+  }
+  return names;
+}
+// Download names: figure-forge-<mon><DD>-<HHMM>, local time of the moment the Step 3 draft appeared.
+const MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+function fileStem(iso){const d=new Date(iso),two=n=>String(n).padStart(2,'0');return `figure-forge-${MONTHS[d.getMonth()]}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;}
+function zipRecord(zip){
+  const name=zipNames(zip).find(n=>n.endsWith('-references.json'));
+  assert.ok(name,'the zip carries <stem>-references.json: '+zipNames(zip).join(', '));
+  const record=JSON.parse(zipEntry(zip,name).toString());
+  assert.equal(name,fileStem(record.finishedAt)+'-references.json');
+  return record;
+}
+
 const {chromium}=await import('../_local/test/node_modules/playwright-core/index.mjs');
 let imageBase64='';
 let geminiStatus=200;
@@ -118,6 +139,18 @@ try{
   assert.equal(await page.evaluate(()=>window.__ffExportState.reconPending),false);
   assert.equal(await page.locator('#exportConfirm').isDisabled(),true);
   assert.equal(chatBodies.length,1,'bitmap preview must not start reconstruction');
+  // Step 3 bitmap download: <stem>-nosvg.zip holding <stem>-nosvg.png and <stem>-references.json.
+  const dlImgPromise=page.waitForEvent('download');
+  await page.locator('#dlImg').click();
+  const dlImg=await dlImgPromise;
+  const dlImgZip=readFileSync(await dlImg.path());
+  const step3Record=zipRecord(dlImgZip);
+  const bitmapStem=fileStem(step3Record.finishedAt);
+  assert.match(bitmapStem,/^figure-forge-[a-z]{3}\d{2}-\d{4}$/);
+  assert.ok(Date.parse(step3Record.finishedAt)>=Date.parse(step3Record.createdAt),'the stem uses the time the draft appeared');
+  assert.equal(dlImg.suggestedFilename(),bitmapStem+'-nosvg.zip');
+  assert.equal(step3Record.outputFile,bitmapStem+'-nosvg.png');
+  assert.deepEqual(zipNames(dlImgZip),[bitmapStem+'-nosvg.png',bitmapStem+'-references.json']);
   await page.locator('#continueToStep4').click();
   assert.equal(await page.evaluate(()=>window.__ffExportState.reviewPending),false);
   assert.equal(await page.locator('#reconBtn').isEnabled(),true);
@@ -132,17 +165,21 @@ try{
   await page.locator('#exportConfirm').click();
   const bitmapExport=await bitmapExportPromise;
   const bitmapZip=readFileSync(await bitmapExport.path());
-  const bitmapRecord=JSON.parse(zipEntry(bitmapZip,'references.json').toString());
+  const bitmapRecord=zipRecord(bitmapZip);
   assert.equal(bitmapRecord.outputKind,'step4-svg');
-  assert.equal(bitmapRecord.sourceBitmapFile,`figure-forge-${bitmapRecord.draftId}-draft.png`);
+  // Step 4 export: <stem>.zip holding <stem>.svg, the original bitmap as <stem>-nosvg.png, and <stem>-references.json.
+  assert.equal(bitmapExport.suggestedFilename(),bitmapStem+'.zip');
+  assert.equal(bitmapRecord.outputFile,bitmapStem+'.svg');
+  assert.equal(bitmapRecord.sourceBitmapFile,bitmapStem+'-nosvg.png');
   assert.match(zipEntry(bitmapZip,bitmapRecord.outputFile).toString(),/<svg/);
   assert.deepEqual(zipEntry(bitmapZip,bitmapRecord.sourceBitmapFile),Buffer.from(imageBase64,'base64'));
   await page.locator('#exportActions [data-export="drawio"]').click();
   const bitmapDrawioPromise=page.waitForEvent('download');
   await page.locator('#exportConfirm').click();
   const bitmapDrawio=readFileSync(await (await bitmapDrawioPromise).path());
-  const bitmapDrawioRecord=JSON.parse(zipEntry(bitmapDrawio,'references.json').toString());
+  const bitmapDrawioRecord=zipRecord(bitmapDrawio);
   assert.equal(bitmapDrawioRecord.outputKind,'step4-drawio');
+  assert.equal(bitmapDrawioRecord.outputFile,bitmapStem+'.drawio');
   assert.equal(bitmapDrawioRecord.sourceBitmapFile,bitmapRecord.sourceBitmapFile);
   assert.deepEqual(zipEntry(bitmapDrawio,bitmapDrawioRecord.sourceBitmapFile),Buffer.from(imageBase64,'base64'));
   const jpegBase64=await page.evaluate(()=>{
@@ -158,8 +195,8 @@ try{
   const jpegExportPromise=page.waitForEvent('download');
   await page.locator('#exportConfirm').click();
   const jpegZip=readFileSync(await (await jpegExportPromise).path());
-  const jpegRecord=JSON.parse(zipEntry(jpegZip,'references.json').toString());
-  assert.equal(jpegRecord.sourceBitmapFile,`figure-forge-${jpegRecord.draftId}-draft.jpg`);
+  const jpegRecord=zipRecord(jpegZip);
+  assert.equal(jpegRecord.sourceBitmapFile,bitmapStem+'-nosvg.jpg');
   assert.deepEqual(zipEntry(jpegZip,jpegRecord.sourceBitmapFile),Buffer.from(jpegBase64,'base64'));
   const selected=await page.evaluate(()=>window.__selectedRefs());
   assert.equal(selected.length,10);
@@ -244,8 +281,11 @@ try{
   await page.locator('#dlSvg').click();
   const svgDownload=await svgDownloadPromise;
   const svgZip=readFileSync(await svgDownload.path());
-  const svgRecord=JSON.parse(zipEntry(svgZip,'references.json').toString());
+  const svgRecord=zipRecord(svgZip);
   assert.equal(svgRecord.outputKind,'step3-svg');
+  const svgStem=fileStem(svgRecord.finishedAt);
+  assert.equal(svgDownload.suggestedFilename(),svgStem+'-draft.zip');
+  assert.equal(svgRecord.outputFile,svgStem+'-draft.svg');
   assert.equal(svgRecord.selectedReferenceIds.length,10);
   assert.equal(svgRecord.analysisReferenceIds.length,10);
   assert.equal(svgRecord.generationReferenceIds.length,4);
@@ -262,8 +302,10 @@ try{
   await page.locator('#exportConfirm').click();
   const exported=await exportPromise;
   const exportZip=readFileSync(await exported.path());
-  const exportRecord=JSON.parse(zipEntry(exportZip,'references.json').toString());
+  const exportRecord=zipRecord(exportZip);
   assert.equal(exportRecord.outputKind,'step4-svg');
+  assert.equal(exported.suggestedFilename(),svgStem+'.zip');
+  assert.equal(exportRecord.outputFile,svgStem+'.svg');
   assert.equal(exportRecord.sourceBitmapFile,undefined);
   assert.equal(exportRecord.draftId,svgRecord.draftId);
   assert.deepEqual(exportRecord.selectedReferenceIds,svgRecord.selectedReferenceIds);
@@ -274,13 +316,27 @@ try{
     await page.locator('#exportConfirm').click();
     const file=await promise;
     const bytes=readFileSync(await file.path());
-    const record=JSON.parse(zipEntry(bytes,'references.json').toString());
+    const record=zipRecord(bytes);
     assert.equal(record.outputKind,'step4-'+format);
+    assert.equal(file.suggestedFilename(),svgStem+'.zip');
+    assert.equal(record.outputFile,svgStem+'.'+format);
     assert.equal(record.draftId,svgRecord.draftId);
     const output=zipEntry(bytes,record.outputFile);
     if(format==='drawio')assert.match(output.toString(),/<mxfile/);
     else assert.equal(output.readUInt32LE(0),0x04034b50);
   }
+  // Step 4 records carry the same stem.
+  const reconPromise=page.waitForEvent('download');
+  await page.evaluate(()=>{window.__ffReconArchive={version:1,responses:[{status:'completed'}]};document.querySelector('#downloadReconResponse').click();});
+  const recon=await reconPromise;
+  assert.equal(recon.suggestedFilename(),svgStem+'-reconstruction.zip');
+  assert.deepEqual(zipNames(readFileSync(await recon.path())),[svgStem+'-reconstruction.json',svgStem+'-references.json']);
+  const validationPromise=page.waitForEvent('download');
+  await page.evaluate(()=>{delete window.__ffReconArchive;window.__ffSavedWholeImage=window.__ffExportState.wholeImageResult;window.__ffExportState.wholeImageResult={accepted:true};document.querySelector('#downloadWholeImage').click();});
+  const validation=await validationPromise;
+  await page.evaluate(()=>{window.__ffExportState.wholeImageResult=window.__ffSavedWholeImage;});
+  assert.equal(validation.suggestedFilename(),svgStem+'-validation.zip');
+  assert.deepEqual(zipNames(readFileSync(await validation.path())),[svgStem+'-validation.json',svgStem+'-references.json']);
   const callsBeforeTooFew=chatBodies.length;
   await page.locator('#privateRefCount').selectOption('3');
   await page.locator('#refsPickPrivateBtn').click();

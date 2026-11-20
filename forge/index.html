@@ -357,7 +357,9 @@
     .export-progress-fill{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#6366f1,#4f46e5);transition:width .16s ease}
     @media(max-width:760px){.export-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Keep model and canvas controls visually consistent. */
-#parseReasoningEffort,#visualReasoningEffort,#reconReasoningEffort,#reconModel,#figureRatio,#imageResolution,#analyzeModel,#imageProvider,#privateRefCount,#keySource,#geminiKeySource{border:1px solid #d9d5ed;border-radius:10px;padding:10px 14px;background:#fff;color:#1f2937;min-height:42px;box-shadow:0 1px 2px #312e8108}
+#parseReasoningEffort,#visualReasoningEffort,#reconReasoningEffort,#reconModel,#figureRatio,#imageResolution,#analyzeModel,#imageProvider,#privateRefCount,#keySource,#geminiKeySource,#geminiPaperBudget,#panelSource,#slotFill{border:1px solid #d9d5ed;border-radius:10px;padding:10px 14px;background:#fff;color:#1f2937;min-height:42px;box-shadow:0 1px 2px #312e8108}
+/* The padded box needs more than the global 240px cap for the longest Gemini option. */
+#geminiPaperBudget,#panelSource,#slotFill{max-width:300px}
 #figureRatio,#imageResolution{min-width:110px}
 #analyzeModel{flex:1;max-width:none;min-width:0}
 #figureRatio:focus-visible,#imageResolution:focus-visible,#analyzeModel:focus-visible,#reconModel:focus-visible,#reconReasoningEffort:focus-visible{outline:3px solid #c4b5fd;outline-offset:2px;border-color:#7c3aed}
@@ -4649,6 +4651,14 @@ function zipStore(files){
 
 /* Keep provenance beside the exported artifact in one download. A browser cannot
    reveal the destination folder, so the archive travels with the file instead. */
+const FILE_MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+// Every download is named figure-forge-<mon><DD>-<HHMM>, the local time the Step 3 draft appeared,
+// so all files from one draft share a stem. Without a draft (external upload) the current time is used.
+function figureFileStem(draft){
+  const at=new Date(draft?.finishedAt||draft?.createdAt||Date.now());
+  const two=n=>String(n).padStart(2,'0');
+  return `figure-forge-${FILE_MONTHS[at.getMonth()]}${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}`;
+}
 async function referenceDownloadBundle(filename,data,provenance,kind,sourceBitmap=null){
   const record=provenance || {version:1,draftId:crypto.randomUUID(),source:'external upload or preview',
     selectedReferenceIds:[],analysisReferenceIds:[],generationReferenceIds:[]};
@@ -4661,7 +4671,7 @@ async function referenceDownloadBundle(filename,data,provenance,kind,sourceBitma
     files.push({name:sourceBitmap.name,data:bitmapBytes});
     manifest.sourceBitmapFile=sourceBitmap.name;
   }
-  files.push({name:'references.json',data:JSON.stringify(manifest,null,2)+'\n'});
+  files.push({name:figureFileStem(provenance)+'-references.json',data:JSON.stringify(manifest,null,2)+'\n'});
   const archive=new Blob([zipStore(files)],{type:'application/zip'});
   const stem=filename.replace(/\.[^.]+$/,'');
   return {name:stem+'.zip',archive};
@@ -6099,6 +6109,8 @@ function showEditableExportStep(svgOrSource){
 }
 
 function holdStep3Draft(source){
+  const shownDraft=pendingDraftProvenance||currentDraftProvenance;
+  if(shownDraft && !shownDraft.finishedAt) shownDraft.finishedAt=new Date().toISOString();
   reconstructionController?.abort();
   const state=ensureExportState();
   Object.assign(state,{svg:'',baseSvg:'',scene:null,partialScene:null,vectorScene:null,vectorSvg:'',fidelityScene:null,fidelitySvg:'',recon:null,reconPending:false,reconFailed:false,reconError:'',reviewPending:true,source,hasStep3Output:true});
@@ -6337,8 +6349,8 @@ function initEditableExport(){
       { at:0.88, label:'· ' + tt('export.stage.pack') },
     ];
     try{
-      const draftId=st.provenance?.draftId||'external';
-      let dlName = `figure-forge-${draftId}-`+(st.source==='bitmap'&&st.recon?.qualityState!=='succeeded'?'draft-unverified.':'editable.') + (target==='drawio' ? 'drawio' : target);
+      const stem=figureFileStem(st.provenance);
+      let dlName = `${stem}.` + (target==='drawio' ? 'drawio' : target);
       let dlData = null, dlMime = '';
       if(target==='svg'){
         dlData = st.svg; dlMime = 'image/svg+xml;charset=utf-8';
@@ -6356,7 +6368,7 @@ function initEditableExport(){
         if(!response.ok) throw new Error('Original Step 3 bitmap could not be read.');
         const bitmap=await response.blob();
         const ext=bitmap.type.includes('webp')?'webp':/jpe?g/.test(bitmap.type)?'jpg':'png';
-        sourceBitmap={name:`figure-forge-${draftId}-draft.${ext}`,data:bitmap};
+        sourceBitmap={name:`${stem}-nosvg.${ext}`,data:bitmap};
       }
       const bundle=await referenceDownloadBundle(dlName,dlData,st.provenance,'step4-'+target,sourceBitmap);
       downloadBlob(bundle.name,bundle.archive);
@@ -6450,7 +6462,7 @@ $('#downloadReconResponse')?.addEventListener('click', async function(){
   const archive=window.__ffReconArchive||window.__ffLatestReconArchive;
   if(archive?.responses?.length){
     const draft=archive.provenance||ensureExportState().provenance;
-    const bundle=await referenceDownloadBundle(`figure-forge-${draft?.draftId||'external'}-reconstruction-response.json`,safeArchiveJSON(archive,2),draft,'step4-reconstruction-record');
+    const bundle=await referenceDownloadBundle(`${figureFileStem(draft)}-reconstruction.json`,safeArchiveJSON(archive,2),draft,'step4-reconstruction-record');
     downloadBlob(bundle.name,bundle.archive);
   }
 });
@@ -6458,7 +6470,7 @@ $('#downloadWholeImage')?.addEventListener('click',async()=>{
   const result=ensureExportState().wholeImageResult;
   if(result){
     const draft=ensureExportState().provenance;
-    const bundle=await referenceDownloadBundle(`figure-forge-${draft?.draftId||'external'}-whole-image-validation.json`,JSON.stringify({version:1,...result},null,2),draft,'step4-validation-record');
+    const bundle=await referenceDownloadBundle(`${figureFileStem(draft)}-validation.json`,JSON.stringify({version:1,...result},null,2),draft,'step4-validation-record');
     downloadBlob(bundle.name,bundle.archive);
   }
 });
@@ -6524,7 +6536,7 @@ function renderSVG(svg, usedVision, useIds, truncated, auditRes){
   $('#dlSvg').onclick=async()=>{
     try{
       const draft=pendingDraftProvenance||currentDraftProvenance;
-      const filename=`figure-forge-${draft?.draftId||'preview'}-draft.svg`;
+      const filename=`${figureFileStem(draft)}-draft.svg`;
       const bundle=await referenceDownloadBundle(filename,svg,draft,'step3-svg');
       downloadBlob(bundle.name,bundle.archive);
     }catch(error){showErr(error.message);}
@@ -6889,7 +6901,7 @@ async function genOaiImage(base,model,key,content,p,refIds,layoutGuide,attempted
       const blob=await response.blob();
       const ext=blob.type.includes('webp')?'webp':/jpe?g/.test(blob.type)?'jpg':'png';
       const draft=currentDraftProvenance;
-      const filename=`figure-forge-${draft?.draftId||'preview'}-draft.${ext}`;
+      const filename=`${figureFileStem(draft)}-nosvg.${ext}`;
       const bundle=await referenceDownloadBundle(filename,blob,draft,'step3-bitmap');
       downloadBlob(bundle.name,bundle.archive);
     }catch(e){ showErr(e.message); }

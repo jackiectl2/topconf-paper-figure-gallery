@@ -93,22 +93,21 @@ try{
   const upstreamPanels=[/Use the recurring zone count/,/preserve these precise relative positions/];
   const upstreamSlots=[/every defined slot must receive/,/FILL EVERY SECTION/,/use the module kind named by the blueprint/];
 
-  // Defaults: the whole editor text (minus Evidence lines) in its own order; panels from the paper; slots optional.
+  // Defaults: the whole editor text (minus Evidence lines) in its own order; panels from reference zones; every slot filled.
   assert.deepEqual(await page.locator('#geminiPaperBudget option').evaluateAll(o=>o.map(x=>x.value)),['8000','12000','20000','30000','all','upstream']);
   assert.equal(await page.locator('#geminiPaperBudget').inputValue(),'all');
-  assert.equal(await page.locator('#panelSource').inputValue(),'paper');
-  assert.equal(await page.locator('#slotFill').inputValue(),'optional');
+  assert.equal(await page.locator('#panelSource').inputValue(),'reference');
+  assert.equal(await page.locator('#slotFill').inputValue(),'fill');
   for(const id of ['#geminiPaperBudgetRow','#panelSourceRow','#slotFillRow']) assert.equal(await page.locator(id).isVisible(),true,id);
   const full=(await generate())[0].text;
   assert.equal(paperPart(full),noEvidence,'all paper text is sent unchanged and in editor order');
   assert.match(full,/Retrieval Panel — shows the memory bank lookup/,'reference panel names and roles still reach Gemini');
   assert.match(full,/Memory Bank Slot bbox=\(20,80,480,380\)/);
-  assert.match(full,/PANEL COUNT COMES FROM THE PAPER/);
-  assert.match(full,/SLOTS ARE OPTIONAL/);
-  for(const re of [...upstreamPanels,...upstreamSlots]) assert.doesNotMatch(full,re);
+  for(const re of [...upstreamPanels,...upstreamSlots]) assert.match(full,re);
+  assert.doesNotMatch(full,/PANEL COUNT COMES FROM THE PAPER|SLOTS ARE OPTIONAL/);
   assert.match(full,/COMPOSITION RULES/);
   assert.match(full,/Comic Sans MS/);
-  assert.match(await page.locator('#imageBudgetStatus').textContent(),/paper text ([\d,]+) of \1 characters \(limit: all;.*panels from paper · slots optional · Gemini input incl\. images: 3,200/);
+  assert.match(await page.locator('#imageBudgetStatus').textContent(),/paper text ([\d,]+) of \1 characters \(limit: all;.*panels from references · slots must be filled · Gemini input incl\. images: 3,200/);
 
   // A limit keeps the figure prompt whole, then the editor's order, cut from the tail (no keyword reordering).
   await page.locator('#geminiPaperBudget').selectOption('8000');
@@ -124,19 +123,22 @@ try{
   assert.equal(paperPart((await generate())[0].text),longPrompt.trim(),'the whole figure prompt and nothing else');
   await page.locator('#paper').fill(paperText);
 
-  // Each upstream behaviour can be chosen on its own.
+  // Panels from the paper and optional slots can each be chosen.
   await page.locator('#geminiPaperBudget').selectOption('all');
+  await page.locator('#panelSource').selectOption('paper');
+  await page.locator('#slotFill').selectOption('optional');
+  const fromPaper=(await generate())[0].text;
+  assert.match(fromPaper,/PANEL COUNT COMES FROM THE PAPER/);
+  assert.match(fromPaper,/SLOTS ARE OPTIONAL/);
+  for(const re of [...upstreamPanels,...upstreamSlots]) assert.doesNotMatch(fromPaper,re);
+  assert.match(fromPaper,/Retrieval Panel — shows the memory bank lookup/,'reference names and roles also reach Gemini when panels follow the paper');
+  assert.match(fromPaper,/Memory Bank Slot bbox=\(20,80,480,380\)/);
   await page.locator('#panelSource').selectOption('reference');
   const mixed=(await generate())[0].text;
   for(const re of upstreamPanels) assert.match(mixed,re);
   for(const re of upstreamSlots) assert.doesNotMatch(mixed,re);
   assert.match(mixed,/SLOTS ARE OPTIONAL/);
   await page.locator('#slotFill').selectOption('fill');
-  const upstreamWording=(await generate())[0].text;
-  for(const re of [...upstreamPanels,...upstreamSlots]) assert.match(upstreamWording,re);
-  assert.doesNotMatch(upstreamWording,/PANEL COUNT COMES FROM THE PAPER|SLOTS ARE OPTIONAL/);
-  await page.locator('#panelSource').selectOption('paper');
-  await page.locator('#slotFill').selectOption('optional');
 
   // "Upstream" keeps the original single 6,000-character budget and upstream wording.
   await page.locator('#geminiPaperBudget').selectOption('upstream');

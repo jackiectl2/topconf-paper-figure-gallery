@@ -35,17 +35,25 @@ try{
   await page.waitForFunction(()=>[...document.querySelector('#parseModel').options].some(x=>x.value==='gpt-6.1-sol'));
   await page.locator('#parseModel').selectOption('gpt-6.1-sol');
   await page.locator('#pdfFile').setInputFiles({name:'synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nsynthetic fixture')});
-  await page.waitForFunction(()=>document.querySelector('#paper').value.includes('Component 12'),{timeout:15000});
+  await page.waitForFunction(()=>document.querySelector('#contentModeHint')?.dataset.state==='success',{timeout:15000});
   const paper=await page.locator('#paper').inputValue();
-  assert.equal((paper.match(/\[Section \d+\]/g)||[]).length,12);
-  assert.match(paper,/Component 12/);
+  // Upstream summary: figure prompt, the first six model-ranked sections, title, abstract; 12,000-character cap.
+  assert.equal((paper.match(/\[Section \d+\]/g)||[]).length,6);
+  assert.match(paper,/\[Section 6\]/);
+  assert.doesNotMatch(paper,/\[Section 7\]|Component 7/);
   assert.equal(paper.startsWith('Figure prompt: Draw all twelve connected components.'),true);
   assert.ok(paper.indexOf('[Section 1]')>paper.indexOf('Figure prompt:'));
-  assert.ok(paper.indexOf('[Section 12]')>paper.indexOf('[Section 1]'));
-  assert.ok(paper.indexOf('Title: Dense paper')>paper.indexOf('[Section 12]'));
+  assert.ok(paper.indexOf('Title: Dense paper')>paper.indexOf('[Section 6]'));
   assert.ok(paper.indexOf('Abstract highlights: A concise method overview.')>paper.indexOf('Title: Dense paper'));
+  assert.ok(paper.length<=12000);
   assert.doesNotMatch(paper,/Drawable module inventory|connects to:/);
-  assert.match(await page.locator('#pdfBudgetStatus').textContent(),/4,500.*12 relevant sections/);
+  assert.match(await page.locator('#pdfBudgetStatus').textContent(),/4,500.*kept 6 of 12 returned sections/);
+  // Upstream parser instruction (English output and the method-only rule kept).
+  const instruction=responses[0].input[0].content[1].text;
+  assert.match(instruction,/Select the most relevant sections and contiguous passages/);
+  assert.doesNotMatch(instruction,/every distinct section|visualModules/);
+  assert.match(instruction,/Write EVERY generated string value in English/);
+  assert.match(instruction,/Exclude empirical results/);
   assert.equal(calls.length,1);
   assert.equal(calls[0].url,'https://api.openai.com/v1/responses/input_tokens');
   assert.equal(calls[0].headers.Authorization,'Bearer fake-test-key');
@@ -59,5 +67,5 @@ try{
   assert.equal(responses.length,1,'generation must not start after failed count');
   assert.match(await page.locator('#parseErr').textContent(),/HTTP 400; unknown_parameter, max_output_tokens/);
   assert.deepEqual(errors,[]);
-  console.log('PASS browser: mocked PDF upload retains all 12 sections and counts GPT input');
+  console.log('PASS browser: upstream PDF summary keeps figure prompt and first 6 of 12 sections, and counts GPT input');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

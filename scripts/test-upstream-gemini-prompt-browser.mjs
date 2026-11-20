@@ -73,12 +73,43 @@ try{
   const sections=Array.from({length:12},(_,i)=>`[Section ${i+1}] Stage ${i+1} transforms features with a ${'long detailed explanation '.repeat(30)}\nEvidence: page ${i+1}`);
   const paperText=['Figure prompt: Draw a retriever feeding a reasoner that writes the answer.',...sections,'Title: Retrieval Reasoner','Abstract highlights: A retriever and a reasoner.'].join('\n\n');
   await page.locator('#paper').fill(paperText);
-  await page.locator('#genBtn').click();
-  await page.waitForSelector('#out img[data-step3-output="true"]',{timeout:45000});
-  assert.equal(analysisBodies.length,1,'two-stage mode analyzes the drawn references once');
-  assert.equal(geminiCalls.length,1);
-  const parts=geminiCalls[0].contents[0].parts;
+  const generate=async()=>{
+    const before=geminiCalls.length;
+    await page.locator('#genBtn').click();
+    for(let waited=0;geminiCalls.length===before;waited+=100){
+      if(waited>45000) throw new Error('Gemini request was not sent');
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    await page.waitForFunction(()=>document.querySelector('#out img[data-step3-output="true"]')&&!document.querySelector('#genBtn').disabled,{timeout:45000});
+    return geminiCalls.at(-1).contents[0].parts;
+  };
+  const paperPart=text=>text.split('\nPaper content (figure-critical facts first):\n')[1].split('\nFinal method-only rule')[0];
+
+  // Default for native Gemini: full style instructions and full reference analysis, paper text capped at 4,000.
+  assert.equal(await page.locator('#geminiPaperBudget').inputValue(),'4000');
+  assert.equal(await page.locator('#geminiPaperBudgetRow').isVisible(),true);
+  const split=(await generate())[0].text;
+  assert.match(split,/FILL EVERY SECTION/,'upstream detailed style instructions are no longer cut');
+  assert.match(split,/Retrieval Panel — shows the memory bank lookup/,'reference panel names and roles reach Gemini');
+  assert.match(split,/Three dense panels: a retrieval panel/,'reference description reaches Gemini');
+  assert.match(split,/Memory Bank Slot bbox=\(20,80,480,380\)/);
+  assert.match(split,/COMPOSITION RULES/);
+  assert.match(split,/Comic Sans MS/);
+  const splitPaper=paperPart(split);
+  assert.ok(splitPaper.length<=4000&&splitPaper.length>3000,`paper text within the 4,000 limit, got ${splitPaper.length}`);
+  assert.ok(splitPaper.startsWith('Figure prompt: Draw a retriever feeding a reasoner'));
+  assert.doesNotMatch(split,/Evidence:/,'evidence lines stay in the editor only');
+  assert.match(await page.locator('#imageBudgetStatus').textContent(),/paper text [\d,]+ \/ 4,000 limit.*Gemini input incl\. images: 3,200/);
+
+  const wide=paperPart((await (async()=>{await page.locator('#geminiPaperBudget').selectOption('8000');return generate();})())[0].text);
+  assert.ok(wide.length<=8000&&wide.length>7000,`paper text within the 8,000 limit, got ${wide.length}`);
+
+  // "Upstream" keeps the original single 6,000-character budget.
+  await page.locator('#geminiPaperBudget').selectOption('upstream');
+  const parts=await generate();
+  assert.equal(analysisBodies.length,3,'two-stage mode analyzes the drawn references on every draft');
   const text=parts[0].text;
+  assert.doesNotMatch(text,/FILL EVERY SECTION/);
   assert.equal(parts.filter(part=>part.inlineData).length,3,'the analysis-selected references reach Gemini');
   assert.ok(text.length<=6000,`upstream 6,000-character prompt budget, got ${text.length}`);
   assert.match(text,/COMPOSITION RULES/);
@@ -95,5 +126,5 @@ try{
   assert.match(status,new RegExp(`Bitmap prompt: ${text.length.toLocaleString('en-US')} / 6,000 characters`));
   assert.match(status,new RegExp(`paper text sent: [\\d,]+ of ${paperText.length.toLocaleString('en-US')} characters`));
   assert.deepEqual(errors,[]);
-  console.log('PASS browser: upstream Gemini prompt budget, reference zone roles and personal figure rules');
+  console.log('PASS browser: Gemini split budget (full style and reference analysis, 4,000/8,000 paper limit, no evidence lines) and the upstream 6,000-character option');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

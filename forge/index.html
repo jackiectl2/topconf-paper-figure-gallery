@@ -595,6 +595,7 @@
       <div class="srow" style="margin-top:0"><div class="tabs" id="modeTabs"><button data-mode="svg" data-i18n="mode.svg"></button><button data-mode="image" class="on" data-i18n="mode.image"></button></div></div>
       <div class="bfield" id="imageProviderRow" style="margin-top:9px"><label class="blab" for="imageProvider" id="imageProviderLabel">位图生成服务商</label><select id="imageProvider"><option value="step1">沿用步骤一</option><option value="gemini" selected>Gemini 原生 API</option></select></div>
       <div class="bfield" id="geminiKeyRow" style="margin-top:9px"><label class="blab" for="geminiKey">Gemini API Key</label><select id="geminiKeySource" aria-label="Gemini API Key source"><option value="default">Default (local file)</option><option value="manual">Manual</option></select><input type="password" id="geminiKey" autocomplete="off" spellcheck="false"></div>
+      <div class="bfield" id="geminiPaperBudgetRow" style="margin-top:9px"><label class="blab" for="geminiPaperBudget" id="geminiPaperBudgetLabel">论文内容上限</label><select id="geminiPaperBudget"><option value="2000">2,000</option><option value="4000" selected>4,000</option><option value="8000">8,000</option><option value="upstream">上游原样（整体 6,000）</option></select></div>
       <p class="bnote" id="geminiKeySourceStatus" role="status" hidden></p>
       <p class="bnote" id="imageProviderNote" hidden></p>
       <div class="bfield" id="modelRow" style="margin-top:11px"><span class="blab" id="modelLabel" data-i18n="modelLabel"></span><select id="model"></select></div>
@@ -879,6 +880,8 @@ function syncPersonalLabels(){
   $('#imageProviderLabel').textContent=refsText('位图生成服务商','Bitmap provider');
   $('#imageProvider').options[0].textContent=refsText('沿用步骤一','Use Step 1 provider');
   $('#imageProvider').options[1].textContent=refsText('Gemini 原生 API','Gemini native API');
+  $('#geminiPaperBudgetLabel').textContent=refsText('论文内容上限（字符）','Paper text limit (characters)');
+  $('#geminiPaperBudget').options[3].textContent=refsText('上游原样（整体 6,000）','Upstream (6,000 total)');
   syncImageProviderUI();
 }
 syncPersonalLabels();
@@ -2231,6 +2234,7 @@ function syncImageProviderUI(){
   const image=mode==='image',gemini=image&&$('#imageProvider').value==='gemini';
   $('#imageProviderRow').hidden=!image;
   $('#geminiKeyRow').hidden=!gemini;
+  $('#geminiPaperBudgetRow').hidden=!gemini;
   $('#geminiKeySourceStatus').hidden=!gemini||$('#geminiKeySource').value!=='default';
   $('#imageProviderNote').hidden=!image&&$('#imageProvider').value!=='gemini';
   $('#imageProviderNote').textContent=!image&&$('#imageProvider').value==='gemini'
@@ -6539,6 +6543,10 @@ function fitImagePrompt(text,budget,available){
   }
   return text.slice(0,low).trimEnd();
 }
+// Evidence lines help the user verify the summary; they are not figure content.
+function withoutEvidenceLines(content){
+  return String(content||'').split('\n').filter(line=>!/^\s*(?:Evidence|证据)\s*[:：]/i.test(line)).join('\n');
+}
 function prioritizedImagePaper(content,budget,available){
   const methodOnly=['pipeline','architecture'].includes($('#target').value);
   const paragraphs=String(content||'').split(/\n\s*\n/).map((text,index)=>({text:text.trim(),index})).filter(x=>x.text);
@@ -6703,7 +6711,10 @@ async function genOaiImage(base,model,key,content,p,refIds,layoutGuide,attempted
   const suffix=methodOnly?'\n'+METHOD_ONLY_FINAL_RULE:'';
   const paperReserve=Math.min(imagePromptSize(content,budget),Math.floor(budget.limit*(budget.unit==='tokens'?.2:.35)));
   const paperHeader='\nPaper content (figure-critical facts first):\n';
-  if(imagePromptSize(intent+paperHeader+suffix,budget)+paperReserve>=budget.limit){
+  // Native Gemini (default): style instructions and reference analysis are sent whole;
+  // only the paper text has its own limit. "upstream" keeps the single 6,000-character budget.
+  const splitGemini=p==='gemini' && $('#geminiPaperBudget').value!=='upstream';
+  if(!splitGemini && imagePromptSize(intent+paperHeader+suffix,budget)+paperReserve>=budget.limit){
     throw new Error(GAL_I18N.lang==='en'
       ? 'The drawing intent is too long for this image model. Shorten it or choose another model.'
       : '绘图意图超出当前图像模型的提示词预算，请缩短自定义描述或更换模型。');
@@ -6712,10 +6723,17 @@ async function genOaiImage(base,model,key,content,p,refIds,layoutGuide,attempted
     ? compact : detailedPrompt;
   const fittedBase=fitImagePrompt(promptBase,budget,budget.limit-paperReserve-imagePromptSize(intent+paperHeader+suffix,budget));
   const paper=prioritizedImagePaper(content,budget,budget.limit-imagePromptSize(intent+fittedBase+paperHeader+suffix,budget));
-  // Upstream budget on every route, including native Gemini: the 6,000-character
-  // ceiling keeps the prompt short; prioritizedImagePaper decides which paper text fits.
-  const imgPrompt=intent+fittedBase+paperHeader+paper+suffix;
-  const promptStatus=`Bitmap prompt: ${imagePromptSize(imgPrompt,budget).toLocaleString('en-US')} / ${budget.limit.toLocaleString('en-US')} ${budget.unit==='chars'?'characters':'tokens'} (upstream budget) · paper text sent: ${paper.length.toLocaleString('en-US')} of ${content.length.toLocaleString('en-US')} characters`;
+  // Upstream budget: the 6,000-character ceiling; prioritizedImagePaper decides which paper text fits.
+  let imgPrompt=intent+fittedBase+paperHeader+paper+suffix;
+  let promptStatus=`Bitmap prompt: ${imagePromptSize(imgPrompt,budget).toLocaleString('en-US')} / ${budget.limit.toLocaleString('en-US')} ${budget.unit==='chars'?'characters':'tokens'} (upstream budget) · paper text sent: ${paper.length.toLocaleString('en-US')} of ${content.length.toLocaleString('en-US')} characters`;
+  if(splitGemini){
+    const paperLimit=Number($('#geminiPaperBudget').value);
+    const paperSource=withoutEvidenceLines(content);
+    const geminiPaper=prioritizedImagePaper(paperSource,{unit:'chars',limit:paperLimit},paperLimit);
+    const referenceChars=(zonePriority+guide).length;
+    imgPrompt=intent+detailedPrompt+paperHeader+geminiPaper+suffix;
+    promptStatus=`Gemini prompt: ${imgPrompt.length.toLocaleString('en-US')} characters · style instructions ${(detailedPrompt.length-referenceChars).toLocaleString('en-US')} + reference analysis ${referenceChars.toLocaleString('en-US')} (uncut) · paper text ${geminiPaper.length.toLocaleString('en-US')} / ${paperLimit.toLocaleString('en-US')} limit (${paperSource.length.toLocaleString('en-US')} available after removing Evidence lines)`;
+  }
   let body;
   $('#imageBudgetStatus').textContent=promptStatus;
   let endpoint='/images/generations';

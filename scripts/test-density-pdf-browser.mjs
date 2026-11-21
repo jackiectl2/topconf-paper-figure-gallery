@@ -57,6 +57,16 @@ try{
   assert.match(instruction,/Do not include measured results/);
   assert.match(instruction,/Keep diagnosis, evaluation, benchmark comparison and scoring procedures as process steps/);
   assert.doesNotMatch(instruction,/Exclude empirical results|benchmark comparisons, performance|evaluation figures|End the drawing at the method output/);
+  // Figure prompt is a text-light visual brief: short labels, icons over words, settings left to the caption.
+  assert.match(instruction,/Write figurePrompt as a visual brief for an image model, not a method summary/);
+  assert.match(instruction,/at most five words/);
+  assert.match(instruction,/icons, arrows, colour and position rather than text/);
+  assert.match(instruction,/under about 1,000 characters/);
+  assert.match(instruction,/Preserve facts and numbers in selectedSections/);
+  // Method figures: hyperparameters and other settings go to the caption; no closing list of reports.
+  assert.match(instruction,/Hyperparameters, dataset sizes, thresholds and other settings belong in the caption, not in the figure/);
+  assert.match(instruction,/do not end with a list of reports, documents or deliverables/);
+  assert.doesNotMatch(instruction,/method dimensions, hyperparameters|Keep numbers that define the method itself/);
   assert.equal(calls.length,1);
   assert.equal(calls[0].url,'https://api.openai.com/v1/responses/input_tokens');
   assert.equal(calls[0].headers.Authorization,'Bearer fake-test-key');

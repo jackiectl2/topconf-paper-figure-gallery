@@ -357,9 +357,9 @@
     .export-progress-fill{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#6366f1,#4f46e5);transition:width .16s ease}
     @media(max-width:760px){.export-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Keep model and canvas controls visually consistent. */
-#parseReasoningEffort,#visualReasoningEffort,#reconReasoningEffort,#reconModel,#figureRatio,#imageResolution,#analyzeModel,#imageProvider,#privateRefCount,#keySource,#geminiKeySource,#geminiPaperBudget,#panelSource,#slotFill{border:1px solid #d9d5ed;border-radius:10px;padding:10px 14px;background:#fff;color:#1f2937;min-height:42px;box-shadow:0 1px 2px #312e8108}
+#parseReasoningEffort,#visualReasoningEffort,#reconReasoningEffort,#reconModel,#figureRatio,#imageResolution,#analyzeModel,#imageProvider,#privateRefCount,#keySource,#geminiKeySource,#geminiPaperBudget,#panelSource,#slotFill,#figureTextMode{border:1px solid #d9d5ed;border-radius:10px;padding:10px 14px;background:#fff;color:#1f2937;min-height:42px;box-shadow:0 1px 2px #312e8108}
 /* The padded box needs more than the global 240px cap for the longest Gemini option. */
-#geminiPaperBudget,#panelSource,#slotFill{max-width:300px}
+#geminiPaperBudget,#panelSource,#slotFill,#figureTextMode{max-width:300px}
 #figureRatio,#imageResolution{min-width:110px}
 #analyzeModel{flex:1;max-width:none;min-width:0}
 #figureRatio:focus-visible,#imageResolution:focus-visible,#analyzeModel:focus-visible,#reconModel:focus-visible,#reconReasoningEffort:focus-visible{outline:3px solid #c4b5fd;outline-offset:2px;border-color:#7c3aed}
@@ -410,6 +410,10 @@
               <option value="results" data-i18n="target.results"></option>
               <option value="custom" data-i18n="target.custom"></option>
             </select>
+          </div>
+          <div class="bfield">
+            <label class="blab" for="figureTextMode" id="figureTextModeLabel">图中文字</label>
+            <select id="figureTextMode"><option value="light" selected>Text Light Mode (default)</option><option value="heavy">Text Heavy Mode (upstream)</option></select>
           </div>
           <div class="bfield" id="targetDescRow" hidden>
             <span class="blab" data-i18n="target.desc"></span>
@@ -889,6 +893,8 @@ function syncPersonalLabels(){
   optionText('#geminiPaperBudget','all','全部（不限）','All (no limit)');
   optionText('#geminiPaperBudget','upstream','上游原样（整体 6,000）','Upstream (6,000 total)');
   $('#panelSourceLabel').textContent=refsText('面板数量','Panel count');
+  $('#figureTextModeLabel').textContent=refsText('图中文字','Figure text');
+  $('#figureTextMode').title=refsText('第一步解析 PDF 时生效；切换后请重新上传 PDF','Applies when Step 1 parses the PDF; upload the PDF again after switching');
   optionText('#panelSource','paper','按论文方法阶段','From the paper\'s method stages');
   optionText('#panelSource','reference','按参考图分区数（上游）','From reference zones (upstream)');
   $('#slotFillLabel').textContent=refsText('格子填充','Slot filling');
@@ -1510,20 +1516,24 @@ function parserModel(){
   if(p==='custom') return $('#parseCustomModel').value.trim();
   return $('#parseModel').value.trim() || (c.chat||[])[0] || (c.vision||[])[0] || '';
 }
-function parserInstruction(target, query){
+function parserInstruction(target, query, textMode='light'){
   const label=TARGETS[target]?.promptLabel||TARGETS.overview.promptLabel;
   const detail=$('#targetDesc').value.trim();
   const focus=TARGET_SECTION_HINTS[target]||TARGET_SECTION_HINTS.overview;
-  // Upstream planner prompt (English output). Personal rules: method figures omit measured result values but keep the procedures that produce them; figurePrompt is a text-light visual brief.
+  // Upstream planner prompt (English output). Personal rules: method figures omit measured result values but keep the procedures that produce them.
+  // Text Light Mode (default) writes figurePrompt as a text-light visual brief; Text Heavy Mode keeps the earlier concrete, number-preserving wording.
   const methodOnly=target==='pipeline'||target==='architecture';
-  const facts=methodOnly?'the variables and equations that define the method':'essential results and numbers';
-  const exclusion=methodOnly?'Do not include measured results in selectedSections or figurePrompt: leave out accuracies, scores, gains, error rates and any other values obtained by running experiments, and do not describe result tables or charts. Keep diagnosis, evaluation, benchmark comparison and scoring procedures as process steps (what is run, on what kind of data, judged by which metric), without their measured values.\n':'';
+  const light=textMode!=='heavy';
+  const facts=methodOnly?(light?'the variables and equations that define the method':'method dimensions, hyperparameters, equations, and variables'):'essential results and numbers';
+  const exclusion=methodOnly?'Do not include measured results in selectedSections or figurePrompt: leave out accuracies, scores, gains, error rates and any other values obtained by running experiments, and do not describe result tables or charts. Keep diagnosis, evaluation, benchmark comparison and scoring procedures as process steps (what is run, on what kind of data, judged by which metric), without their measured values.'+(light?'':' Keep numbers that define the method itself.')+'\n':'';
   const visualBrief='Write figurePrompt as a visual brief for an image model, not a method summary. Keep it self-contained and grounded in the paper, and say what to draw: icons, shapes, arrows, colours and positions. Every label it asks to be drawn has at most five words; express everything else through icons, arrows, colour and position rather than text. Keep all quoted label text together under about 1,000 characters.'
     +(methodOnly?' Hyperparameters, dataset sizes, thresholds and other settings belong in the caption, not in the figure; keep only the few numbers a reader needs to follow the method at a glance, such as a sample count or a split ratio. Let the flow stop at its last real step, where an output arrow or a small output icon is enough; do not end with a list of reports, documents or deliverables.':'');
+  const figureRule=light
+    ?'Preserve facts and numbers in selectedSections; do not invent content anywhere.\n'+visualBrief
+    :'Make figurePrompt self-contained, concrete, and grounded in the paper. Preserve facts and numbers; do not invent content.';
   return `You are a scientific paper figure planner. Read the attached PDF and prepare reliable content for a ${label} figure.
 ${detail?`User guidance (source text; translate into English if needed): ${detail}\n`:''}${query?`Prioritize these user search terms (source text): ${query}\n`:''}Focus on ${focus}.
-${exclusion}Select the most relevant sections and contiguous passages from the actual paper. Summarize explicit figure requirements, method stages, key modules and their inputs and outputs, and ${facts}. Retain title, abstract, and background only when needed to understand the figure. Order selectedSections by relevance to drawing, not by page number. Preserve facts and numbers in selectedSections; do not invent content anywhere.
-${visualBrief}
+${exclusion}Select the most relevant sections and contiguous passages from the actual paper. Summarize explicit figure requirements, method stages, key modules and their inputs and outputs, and ${facts}. Retain title, abstract, and background only when needed to understand the figure. Order selectedSections by relevance to drawing, not by page number. ${figureRule}
 Return STRICT JSON only, with keys title, abstract, selectedSections (array of section, summary, evidence), and figurePrompt. Write EVERY generated string value in English, including the title, abstract, section names, summaries, evidence descriptions, and figurePrompt. Translate Chinese source passages into faithful English. Evidence may paraphrase the source in English and include page numbers. Do not copy Chinese characters into generated fields. No Markdown or commentary.`;
 }
 function parseResponseText(d){
@@ -1704,7 +1714,9 @@ async function callPdfParser(mode, payload){
     }
     return requestOpenAIPdf(base,request,key,{fetchImpl:fetchWithTimeout});
   };
-  const instruction=parserInstruction($('#target').value,$('#contentQuery').value.trim());
+  const figureTextMode=$('#figureTextMode').value==='heavy'?'heavy':'light';
+  if(pdfContext) pdfContext.figureTextMode=figureTextMode;
+  const instruction=parserInstruction($('#target').value,$('#contentQuery').value.trim(),figureTextMode);
   let r, body;
   if(mode==='text'){
     const ex=payload;
@@ -2974,7 +2986,7 @@ $('#genBtn').onclick = async ()=>{
     }
     renderReferenceUse(analysisIds,refIds);
     pendingDraftProvenance={version:1,draftId:crypto.randomUUID(),createdAt:new Date().toISOString(),
-      source:'FigureForge Step 3',draftFormat:mode,model,
+      source:'FigureForge Step 3',draftFormat:mode,model,figureTextMode:pdfContext?.figureTextMode||null,
       selectedReferenceIds:[...refs],analysisReferenceIds:analysisIds,generationReferenceIds:refIds};
     if(mode==='svg'){
       try{ globalThis.GalleryAnalytics?.generation(mode); }catch{} // analytics: isolated task start

@@ -73,11 +73,32 @@ try{
   assert.deepEqual(Object.keys(calls[0].body).sort(),['input','model']);
   assert.equal(responses.length,1);
   assert.equal(responses[0].input[0].content[0].type,'input_file');
+  // Step 1 text mode dropdown: Text Light Mode by default; Text Heavy Mode restores the wording before the text-light change.
+  assert.equal(await page.locator('#figureTextMode').inputValue(),'light');
+  assert.deepEqual(await page.locator('#figureTextMode option').allTextContents(),['Text Light Mode (default)','Text Heavy Mode (upstream)']);
+  const boxStyle=sel=>page.locator(sel).evaluate(e=>{const s=getComputedStyle(e);return [s.borderTopWidth,s.borderTopStyle,s.borderTopColor,s.borderRadius,s.paddingLeft,s.backgroundColor].join(' ');});
+  assert.match(await boxStyle('#imageProvider'),/^1px solid/);
+  assert.equal(await boxStyle('#figureTextMode'),await boxStyle('#imageProvider'),'white bordered box like Bitmap provider');
+  const fit=await page.locator('#figureTextMode').evaluate(e=>{const cs=getComputedStyle(e),c=document.createElement('canvas').getContext('2d');
+    c.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    return {width:e.getBoundingClientRect().width,need:Math.max(...[...e.options].map(o=>c.measureText(o.text).width))+parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+16};});
+  assert.ok(fit.width>=fit.need,`#figureTextMode is ${fit.width}px but needs ${fit.need}px`);
+  await page.locator('#figureTextMode').selectOption('heavy');
+  await page.locator('#pdfFile').setInputFiles({name:'synthetic-heavy.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nheavy fixture')});
+  for(let i=0;i<150&&responses.length<2;i++) await page.waitForTimeout(100);
+  await page.waitForFunction(()=>document.querySelector('#contentModeHint')?.dataset.state==='success',{timeout:15000});
+  const heavy=responses[1].input[0].content[1].text;
+  assert.match(heavy,/Summarize explicit figure requirements, method stages, key modules and their inputs and outputs, and method dimensions, hyperparameters, equations, and variables\./);
+  assert.match(heavy,/without their measured values\. Keep numbers that define the method itself\.\n/);
+  assert.match(heavy,/not by page number\. Make figurePrompt self-contained, concrete, and grounded in the paper\. Preserve facts and numbers; do not invent content\.\nReturn STRICT JSON only/);
+  assert.doesNotMatch(heavy,/visual brief|at most five words|1,000 characters|belong in the caption|list of reports/);
+  // Both modes keep the measured-results rule.
+  assert.match(heavy,/Do not include measured results/);
   rejectCount=true;
   await page.locator('#pdfFile').setInputFiles({name:'synthetic-failure.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nerror fixture')});
   await page.waitForFunction(()=>document.querySelector('#contentModeHint')?.dataset.state==='error',{timeout:15000});
-  assert.equal(calls.length,2,'a failed count must not repeat on text and image fallbacks');
-  assert.equal(responses.length,1,'generation must not start after failed count');
+  assert.equal(calls.length,3,'a failed count must not repeat on text and image fallbacks');
+  assert.equal(responses.length,2,'generation must not start after failed count');
   assert.match(await page.locator('#parseErr').textContent(),/HTTP 400; unknown_parameter, max_output_tokens/);
   assert.deepEqual(errors,[]);
   console.log('PASS browser: PDF summary keeps figure prompt, all 12 sections, title and abstract without the 12,000 cap, and counts GPT input');

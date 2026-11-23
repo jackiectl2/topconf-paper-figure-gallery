@@ -372,6 +372,10 @@ try{
   assert.equal(actualImageData.length,3);
   assert.ok(actualImageData.every((data,index)=>data===expectedImageData[index]),'Gemini receives the exact three resized images chosen in the picker');
   assert.deepEqual((await page.evaluate(()=>window.__ffExportState.provenance)).generationReferenceIds,manualImageIds);
+  // The references record names the Step 1 text mode; pasted text without a PDF parse has none.
+  const textModeRecord=await page.evaluate(()=>window.__ffExportState.provenance);
+  assert.ok('figureTextMode' in textModeRecord);
+  assert.equal(textModeRecord.figureTextMode,null);
   await page.locator(`#refsStrip .x[data-id="${manualImageIds[0]}"]`).click();
   assert.match(await page.locator('#bitmapRefsStatus').textContent(),/model chooses up to 3/,'changing the analysis set clears the manual generation selection');
   await page.locator('#refsAutoBtn').click();

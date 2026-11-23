@@ -21,7 +21,7 @@ const responses=[];
 try{
   await page.route('https://api.openai.com/**',route=>{
     const url=new URL(route.request().url());
-    if(url.pathname.endsWith('/models'))return route.fulfill({json:{data:[{id:'gpt-6.1-sol'}]}});
+    if(url.pathname.endsWith('/models'))return route.fulfill({json:{data:[{id:'gpt-6.2-astra'},{id:'gpt-6.1-sol'}]}});
     if(url.pathname.endsWith('/responses')){
       responses.push(route.request().postDataJSON());
       return route.fulfill({json:{status:'completed',output_text:JSON.stringify({title:'Dense paper',abstract:'A concise method overview.',selectedSections:sections,visualModules,figurePrompt:'Draw all twelve connected components.'})}});
@@ -32,8 +32,8 @@ try{
   await page.locator('#provider').selectOption('oai');
   await page.locator('#keySource').selectOption('manual');
   await page.locator('#key').fill('fake-test-key');
-  await page.waitForFunction(()=>[...document.querySelector('#parseModel').options].some(x=>x.value==='gpt-6.1-sol'));
-  await page.locator('#parseModel').selectOption('gpt-6.1-sol');
+  await page.waitForFunction(()=>[...document.querySelector('#parseModel').options].some(x=>x.value==='gpt-6.2-astra'));
+  assert.equal(await page.locator('#parseModel').inputValue(),'gpt-6.2-astra','GPT-6.2 Astra is the default parser');
   await page.locator('#pdfFile').setInputFiles({name:'synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nsynthetic fixture')});
   await page.waitForFunction(()=>document.querySelector('#contentModeHint')?.dataset.state==='success',{timeout:15000});
   const paper=await page.locator('#paper').inputValue();

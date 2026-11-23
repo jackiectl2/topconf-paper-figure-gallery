@@ -92,7 +92,7 @@ try{
   assert.equal(await page.locator('#target').inputValue(),'pipeline');
   assert.equal(await page.locator('#contentMode').inputValue(),'intent');
   assert.equal(await page.locator('#provider').inputValue(),'oai');
-  assert.equal(await page.locator('#parseModel').inputValue(),'gpt-6.1-sol');
+  assert.equal(await page.locator('#parseModel').inputValue(),'gpt-6.2-astra');
   assert.equal(await page.locator('#parseReasoningEffort').inputValue(),'high');
   assert.equal(await page.locator('#privateRefCount').inputValue(),'10');
   assert.equal(await page.locator('#passTabs button.on').getAttribute('data-pass'),'two');
@@ -101,8 +101,10 @@ try{
   assert.equal(await page.locator('#model').inputValue(),'gemini-3-pro-image');
   assert.equal(await page.locator('#imageResolution').inputValue(),'4K');
   assert.equal(await page.locator('#figureRatio').inputValue(),'16:9');
-  assert.equal(await page.locator('#analyzeModel').inputValue(),'gpt-6.1-sol');
+  assert.equal(await page.locator('#analyzeModel').inputValue(),'gpt-6.2-astra');
   assert.equal(await page.locator('#visualReasoningEffort').inputValue(),'high');
+  assert.equal(await page.locator('#reconModel').inputValue(),'gpt-6.2-astra');
+  assert.equal(await page.locator('#reconReasoningEffort').inputValue(),'high','Step 4 uses high, not the provider default');
   assert.equal(await page.locator('#keySource').inputValue(),'default');
   assert.equal(await page.locator('#geminiKeySource').inputValue(),'default');
   assert.equal(await page.locator('#key').inputValue(),'mock-default-openai');
@@ -131,7 +133,7 @@ try{
   await page.locator('#imageResolution').selectOption('1K');
   await page.locator('#paper').fill('A method with input, encoder, memory, decoder and evaluation stages.');
   assert.equal(await page.locator('#model').inputValue(),'gemini-3-pro-image');
-  assert.equal(await page.locator('#analyzeModel').inputValue(),'gpt-6.1-sol');
+  assert.equal(await page.locator('#analyzeModel').inputValue(),'gpt-6.2-astra');
   await page.locator('#genBtn').click();
   await page.waitForSelector('#out img[data-step3-output="true"]',{timeout:45000});
   await page.waitForFunction(()=>!document.querySelector('#genBtn').disabled);
@@ -245,7 +247,7 @@ try{
   assert.equal(selected.length,10);
   assert.equal(new Set(selected).size,10);
   assert.equal(await page.locator('#refsStrip .refmini img').count(),10);
-  assert.equal(chatBodies[0].model,'gpt-6.1-sol');
+  assert.equal(chatBodies[0].model,'gpt-6.2-astra');
   assert.equal(chatBodies[0].max_completion_tokens,16000);
   assert.equal('max_tokens' in chatBodies[0],false);
   assert.equal('temperature' in chatBodies[0],false);

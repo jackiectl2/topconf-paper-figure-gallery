@@ -658,7 +658,7 @@
       <h4><span class="bi" aria-hidden="true">✏️</span><span data-i18n="export.title"></span></h4>
       <div class="export-recon" id="exportRecon" hidden>
         <div class="bfield" style="margin-bottom:9px"><label class="blab" for="reconModel">步骤四整图识别模型</label><select id="reconModel" aria-label="步骤四整图识别模型"></select></div>
-        <div class="bfield" style="margin-bottom:9px"><label class="blab" for="reconReasoningEffort">步骤四推理强度</label><select id="reconReasoningEffort"><option value="">服务商默认</option><option value="medium">中</option><option value="high">高</option><option value="xhigh">极高</option></select></div>
+        <div class="bfield" style="margin-bottom:9px"><label class="blab" for="reconReasoningEffort">步骤四推理强度</label><select id="reconReasoningEffort"><option value="">服务商默认</option><option value="medium">中</option><option value="high" selected>高</option><option value="xhigh">极高</option></select></div>
         <p class="bnote">点击重建会用所选模型重新识别已导入原图，不复用旧草稿。</p>
         <div class="recon-row">
           <button type="button" class="btn-primary" id="reconBtn" data-i18n="recon.btn"></button>
@@ -1099,7 +1099,7 @@ const TARGETS = {
 };
 
 /* FALLBACK：manifest 拉取失败（离线）时使用，与 forge/data/manifest.json 同口径 */
-const FALLBACK = {"updated":"2026-09-30","providers":{"ark":{"label":"火山方舟 Ark","base":"https://ark.cn-beijing.volces.com/api/v3","proto":"oai","cors":true,"chat":["doubao-seed-2-1-pro-260915","doubao-seed-2-1-lite-260915","doubao-seed-2-1-pro-260628","doubao-seed-2-1-turbo-260628","doubao-seed-evolving","doubao-seed-2-0-pro-260215","doubao-seed-2-0-lite-260428","doubao-seed-2-0-mini-260428","doubao-seed-character-260628"],"vision":["doubao-seed-2-1-pro-260915","doubao-seed-2-1-lite-260915","doubao-seed-2-1-pro-260628","doubao-seed-2-1-turbo-260628","doubao-seed-evolving","doubao-seed-2-0-pro-260215","doubao-seed-2-0-lite-260428"],"image":["doubao-seedream-5-0-pro-260628","doubao-seedream-5-0-flash-260915","doubao-seedream-5-0-260128","doubao-seedream-4-5-251128","doubao-seedream-4-0-250828"]},"sf":{"label":"硅基流动 SiliconFlow","base":"https://api.siliconflow.cn/v1","proto":"oai","cors":true,"chat":["deepseek-ai/DeepSeek-V3","Qwen/Qwen3-235B-A22B"],"vision":["Qwen/Qwen2.5-VL-72B-Instruct"],"image":["black-forest-labs/FLUX.1-schnell","Kwai-Kolors/Kolors"]},"glm":{"label":"智谱 GLM","base":"https://open.bigmodel.cn/api/paas/v4","proto":"oai","cors":true,"chat":["glm-4.5","glm-4.5-air"],"vision":["glm-4v-plus"],"image":["cogview-4"]},"ds":{"label":"DeepSeek","base":"https://api.deepseek.com","proto":"oai","cors":true,"chat":["deepseek-v4-pro","deepseek-flash"],"vision":[],"image":[]},"oai":{"label":"OpenAI","base":"https://api.openai.com/v1","proto":"oai","cors":true,"chat":["gpt-6.1-sol","gpt-6-sol","gpt-6-luna","gpt-6-astra","gpt-5.5","gpt-5.4"],"vision":["gpt-6.1-sol","gpt-6-sol","gpt-6-luna","gpt-6-astra","gpt-5.5","gpt-5.4"],"image":["gpt-image-2.5-sunburst","gpt-image-2.5-flare","gpt-image-2","gpt-image-1"]},"kimi":{"label":"Kimi 月之暗面","base":"https://api.moonshot.cn/v1","proto":"oai","cors":true,"chat":["kimi-k3","kimi-k2.6"],"vision":["kimi-k2.6"],"image":[]},"qwen":{"label":"通义千问 Qwen","base":"https://dashscope.aliyuncs.com/compatible-mode/v1","proto":"oai","cors":true,"chat":["qwen-max","qwen-plus"],"vision":["qwen-vl-max"],"image":["qwen-image"]},"hy":{"label":"腾讯混元 Hunyuan","base":"https://api.hunyuan.cloud.tencent.com/v1","proto":"oai","cors":true,"chat":["hunyuan-turbos-latest"],"vision":["hunyuan-vision"],"image":["hy-image-v3.5-preview"]},"claude":{"label":"Anthropic Claude","base":"https://api.anthropic.com","proto":"anthropic","cors":true,"chat":["claude-opus-5-5","claude-sonnet-5","claude-sonnet-4-6"],"vision":["claude-opus-5-5","claude-sonnet-5"],"image":[]},"custom":{"label":"自定义 OpenAI 兼容","base":"","proto":"oai","cors":true,"chat":[],"vision":[],"image":[]}}};
+const FALLBACK = {"updated":"2026-09-30","providers":{"ark":{"label":"火山方舟 Ark","base":"https://ark.cn-beijing.volces.com/api/v3","proto":"oai","cors":true,"chat":["doubao-seed-2-1-pro-260915","doubao-seed-2-1-lite-260915","doubao-seed-2-1-pro-260628","doubao-seed-2-1-turbo-260628","doubao-seed-evolving","doubao-seed-2-0-pro-260215","doubao-seed-2-0-lite-260428","doubao-seed-2-0-mini-260428","doubao-seed-character-260628"],"vision":["doubao-seed-2-1-pro-260915","doubao-seed-2-1-lite-260915","doubao-seed-2-1-pro-260628","doubao-seed-2-1-turbo-260628","doubao-seed-evolving","doubao-seed-2-0-pro-260215","doubao-seed-2-0-lite-260428"],"image":["doubao-seedream-5-0-pro-260628","doubao-seedream-5-0-flash-260915","doubao-seedream-5-0-260128","doubao-seedream-4-5-251128","doubao-seedream-4-0-250828"]},"sf":{"label":"硅基流动 SiliconFlow","base":"https://api.siliconflow.cn/v1","proto":"oai","cors":true,"chat":["deepseek-ai/DeepSeek-V3","Qwen/Qwen3-235B-A22B"],"vision":["Qwen/Qwen2.5-VL-72B-Instruct"],"image":["black-forest-labs/FLUX.1-schnell","Kwai-Kolors/Kolors"]},"glm":{"label":"智谱 GLM","base":"https://open.bigmodel.cn/api/paas/v4","proto":"oai","cors":true,"chat":["glm-4.5","glm-4.5-air"],"vision":["glm-4v-plus"],"image":["cogview-4"]},"ds":{"label":"DeepSeek","base":"https://api.deepseek.com","proto":"oai","cors":true,"chat":["deepseek-v4-pro","deepseek-flash"],"vision":[],"image":[]},"oai":{"label":"OpenAI","base":"https://api.openai.com/v1","proto":"oai","cors":true,"chat":["gpt-6.2-astra","gpt-6.1-sol","gpt-6-sol","gpt-6-luna","gpt-6-astra","gpt-5.5","gpt-5.4"],"vision":["gpt-6.2-astra","gpt-6.1-sol","gpt-6-sol","gpt-6-luna","gpt-6-astra","gpt-5.5","gpt-5.4"],"image":["gpt-image-2.5-sunburst","gpt-image-2.5-flare","gpt-image-2","gpt-image-1"]},"kimi":{"label":"Kimi 月之暗面","base":"https://api.moonshot.cn/v1","proto":"oai","cors":true,"chat":["kimi-k3","kimi-k2.6"],"vision":["kimi-k2.6"],"image":[]},"qwen":{"label":"通义千问 Qwen","base":"https://dashscope.aliyuncs.com/compatible-mode/v1","proto":"oai","cors":true,"chat":["qwen-max","qwen-plus"],"vision":["qwen-vl-max"],"image":["qwen-image"]},"hy":{"label":"腾讯混元 Hunyuan","base":"https://api.hunyuan.cloud.tencent.com/v1","proto":"oai","cors":true,"chat":["hunyuan-turbos-latest"],"vision":["hunyuan-vision"],"image":["hy-image-v3.5-preview"]},"claude":{"label":"Anthropic Claude","base":"https://api.anthropic.com","proto":"anthropic","cors":true,"chat":["claude-opus-5-5","claude-sonnet-5","claude-sonnet-4-6"],"vision":["claude-opus-5-5","claude-sonnet-5"],"image":[]},"custom":{"label":"自定义 OpenAI 兼容","base":"","proto":"oai","cors":true,"chat":[],"vision":[],"image":[]}}};
 
 /* ---------------- isolated retrieval initialization ---------------- */
 let manifestPromise;
@@ -1515,6 +1515,9 @@ const TARGET_SECTION_HINTS = {
   results:'experimental setup, metrics, comparison methods, ablations, and key numbers',
   custom:'the sections, page numbers, or terms specified by the user'
 };
+// GPT models with the long-context paths (PDF token count, full text, 100 MB PDFs, original-detail images).
+const LONG_CONTEXT_GPT=['gpt-6.1-sol','gpt-6.2-astra'];
+const isLongContextGpt=model=>LONG_CONTEXT_GPT.includes(String(model||''));
 function parserModel(){
   const p=$('#provider').value, c=cfg();
   if(p==='custom') return $('#parseCustomModel').value.trim();
@@ -1701,16 +1704,15 @@ for(const [id,key] of [['parseReasoningEffort','ff_parse_reasoning_effort'],['vi
   select.value='high';
   select.onchange=()=>localStorage.setItem(key,select.value);
 }
-$('#reconReasoningEffort').onchange=e=>localStorage.setItem('ff_recon_reasoning_effort_'+$('#provider').value,e.target.value);
 
 async function callPdfParser(mode, payload){
   const c=cfg(), base=baseURL(), key=cleanKey($('#key').value), model=parserModel();
   if(!base||!key||!model) throw new Error(tt('ps.nocfg'));
   // Isolated PDF-only official Responses transport; shared generation/export stays unchanged.
   const officialPdf = async body => {
-    const {requestOpenAIPdf,countOpenAIPdfTokens}=await import('./pdf-openai-api.mjs?v=20261111-density2');
+    const {requestOpenAIPdf,countOpenAIPdfTokens}=await import('./pdf-openai-api.mjs?v=20261122-astra');
     const request=withReasoning(body,'parse');
-    if(model==='gpt-6.1-sol'){
+    if(isLongContextGpt(model)){
       const count=await countOpenAIPdfTokens(location.origin,request,key);
       pdfInputCounts.push(count);
       $('#pdfBudgetStatus').textContent=`GPT PDF input: ${pdfInputCounts.map(n=>n.toLocaleString()).join(' + ')} / 900,000 tokens per request${count>272000?' · long-context API pricing applies to this request':''}`;
@@ -1722,7 +1724,7 @@ async function callPdfParser(mode, payload){
   let r, body;
   if(mode==='text'){
     const ex=payload;
-    const officialSol=/openai\.com/i.test(base)&&model==='gpt-6.1-sol';
+    const officialSol=/openai\.com/i.test(base)&&isLongContextGpt(model);
     const text = instruction+'\n\nExtracted text from '+pdfContext.fileName+' ('+ex.pages+' pages):\n'+(officialSol?ex.text:relevantPdfText(ex.text,$('#target').value,$('#contentQuery').value.trim()));
     if(c.proto==='anthropic'){
       body={model,max_tokens:5000,system:'Return strict JSON only, with all generated strings in English.',messages:[{role:'user',content:[{type:'text',text}]}]};
@@ -1788,7 +1790,7 @@ async function callPdfParser(mode, payload){
   }
 }
 async function callPdfParserCovered(mode,payload){
-  const officialSol=parserModel()==='gpt-6.1-sol' && new URL(baseURL()).origin==='https://api.openai.com';
+  const officialSol=isLongContextGpt(parserModel()) && new URL(baseURL()).origin==='https://api.openai.com';
   if(!officialSol || mode==='doc') return callPdfParser(mode,payload);
   const results=[];
   if(mode==='text'){
@@ -1846,7 +1848,7 @@ async function selectPdfContext(){
   // Channel order: the provider's own document part when it has one, then the
   // locally extracted text, then rendered page images (vision models).
   const order=[];
-  if(docMode()!=='none' && !(parserModel()==='gpt-6.1-sol' && pdfContext.size>50*1000*1000)) order.push('doc');
+  if(docMode()!=='none' && !(isLongContextGpt(parserModel()) && pdfContext.size>50*1000*1000)) order.push('doc');
   order.push('text');
   if(modelSeesImages()) order.push('img');
   const failures=[];
@@ -1914,7 +1916,7 @@ $('#pdfFile').onchange=async e=>{
   const file=e.target.files[0]; if(!file)return;
   const btn=$('#uploadBtn'); btn.disabled=true; btn.setAttribute('aria-busy','true'); $('#uploadLabel').textContent=tt('up.reading');
   try{
-    const officialSolPdf=parserModel()==='gpt-6.1-sol' && new URL(baseURL()).origin==='https://api.openai.com';
+    const officialSolPdf=isLongContextGpt(parserModel()) && new URL(baseURL()).origin==='https://api.openai.com';
     if(file.size>(officialSolPdf?100*1000*1000:25*1024*1024)) throw new Error(officialSolPdf?'GPT PDF upload must be at most 100 MB; larger files require splitting before upload.':tt('up.size'));
     const dataUri=await fileToDataURI(file);
     const buf=await file.arrayBuffer();
@@ -2101,9 +2103,11 @@ async function populateAnalyzeModels(){
 }
 $('#analyzeModel').onchange = e=>{localStorage.setItem('ff_amodel_'+$('#provider').value, e.target.value);syncImageProviderUI();};
 function initProviders(){
-  localStorage.setItem('ff_parse_model_oai','gpt-6.1-sol');
-  localStorage.setItem('ff_amodel_oai','gpt-6.1-sol');
-  localStorage.setItem('ff_recon_model_oai','gpt-6.1-sol');
+  // Personal defaults: every GPT step (parse, reference analysis, SVG draft, reconstruction) uses GPT-6.2 Astra.
+  localStorage.setItem('ff_parse_model_oai','gpt-6.2-astra');
+  localStorage.setItem('ff_amodel_oai','gpt-6.2-astra');
+  localStorage.setItem('ff_recon_model_oai','gpt-6.2-astra');
+  localStorage.setItem('ff_model_oai','gpt-6.2-astra');
   // The official endpoint restricts browser CORS. The optional local launcher
   // supplies a same-origin, fixed-upstream relay without storing API keys.
   MAN.providers.nonelinear={label:'非线智能 NoneLinear',base:window.FF_NONELINEAR_BASE||'https://api.nonelinear.com.cn/v1',proto:'oai',cors:!!window.FF_NONELINEAR_BASE,chat:['Qwen3-8B-nothink:free','qwen3-vl-32b-instruct'],vision:['qwen3-vl-32b-instruct'],image:['Qwen-Image']};
@@ -2127,8 +2131,8 @@ function initProviders(){
 function restoreProviderState(p){
   if($('#provider').dataset.previousProvider) providerKeys.set($('#provider').dataset.previousProvider,cleanKey($('#key').value));
   $('#provider').dataset.previousProvider=p;
-  const reconEffort=localStorage.getItem('ff_recon_reasoning_effort_'+p);
-  $('#reconReasoningEffort').value=['','medium','high','xhigh'].includes(reconEffort)?reconEffort:(p==='infistar'?'high':'');
+  // Personal default: reconstruction reasoning starts at "high" on every load, like parsing and analysis.
+  $('#reconReasoningEffort').value='high';
   $('#infistarSignup').hidden = p!=='infistar';
   $('#key').value = providerKeys.get(p)||'';
   syncOpenAIKeySourceUI();
@@ -5470,7 +5474,7 @@ async function requestEditableScene(imageDataUri,W,H,tileAudit,revision){
   const audit=tileAudit||{};
   const wholeRequest=!!audit.wholeImage;
   const limitedImages=$('#provider').value==='ark'||/^doubao-/i.test(model)||/^https:\/\/ark\.[^/]*volces\.com(?:\/|$)/i.test(baseURL());
-  const detail=(wholeRequest||audit.wholeImageAssessment)&&/^gpt-6\.1-sol(?:$|-)/i.test(model)?'original':'high';
+  const detail=(wholeRequest||audit.wholeImageAssessment)&&/^gpt-6\.(?:1-sol|2-astra)(?:$|-)/i.test(model)?'original':'high';
   const prepareBody=body=>{
     const sent=withReasoning(body,'recon');
     if(wholeRequest && /^gpt-/i.test(model) && sent.max_tokens){sent.max_completion_tokens=sent.max_tokens;delete sent.max_tokens;}

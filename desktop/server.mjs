@@ -51,7 +51,7 @@ export function createDesktopServer({staticRoot,privateRoot,keyFile,sharedKeyFil
       const openai=url.pathname==='/api/openai-count';
       const key=String(req.headers[openai?'x-openai-api-key':'x-gemini-api-key']||'');
       const model=String(req.headers[openai?'x-openai-model':'x-gemini-model']||'');
-      if(!key||(openai?model!=='gpt-6.1-sol':!allowedModels.has(model))){res.writeHead(400,{'Content-Type':'application/json'}).end(JSON.stringify({error:{message:'Select a supported model and enter its key.'}}));return;}
+      if(!key||(openai?!['gpt-6.1-sol','gpt-6.2-astra'].includes(model):!allowedModels.has(model))){res.writeHead(400,{'Content-Type':'application/json'}).end(JSON.stringify({error:{message:'Select a supported model and enter its key.'}}));return;}
       const chunks=[];let size=0;const maxBytes=openai?70*1024*1024:32*1024*1024;
       try{
         for await(const chunk of req){size+=chunk.length;if(size>maxBytes)throw new Error('Request too large');chunks.push(chunk);}

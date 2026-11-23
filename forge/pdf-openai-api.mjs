@@ -1,8 +1,11 @@
 // PDF parsing only. Step 3 generation and Step 4 reconstruction do not use this module.
 import {pdfResponseJSON} from './chat-api.mjs';
 
+// GPT models on the long-context PDF path (about 900k input tokens per request).
+export const LONG_CONTEXT_GPT_MODELS = ['gpt-6.1-sol', 'gpt-6.2-astra'];
+
 export async function countOpenAIPdfTokens(origin, body, key, {fetchImpl=fetch}={}) {
-  if (body?.model !== 'gpt-6.1-sol') throw new Error('Token counting is configured for GPT 6.1 SOL only.');
+  if (!LONG_CONTEXT_GPT_MODELS.includes(body?.model)) throw new Error('Token counting is configured for GPT 6.1 SOL and GPT 6.2 Astra only.');
   // The count endpoint accepts the input schema, not generation-only settings
   // such as max_output_tokens or reasoning effort.
   const countBody={model:body.model,input:body.input};
@@ -55,8 +58,8 @@ export async function requestOpenAIPdf(base, body, key, {
   const model = String(initial.model || '');
   const outputLimit = /^gpt-4o-2024-05-13$|^gpt-4-turbo(?:-|$)/.test(model) ? 4096 :
     /^gpt-4o(?:-|$)/.test(model) ? 16384 : /^gpt-4\.1(?:-|$)/.test(model) ? 32768 : 100000;
-  const sol=model==='gpt-6.1-sol';
-  initial.max_output_tokens = Math.min(sol?48000:25000, outputLimit);
+  const longContext=LONG_CONTEXT_GPT_MODELS.includes(model);
+  initial.max_output_tokens = Math.min(longContext?48000:25000, outputLimit);
   let current = initial, recovered = false, rateRetried = false;
   for (;;) {
     const response = await fetchImpl(url.href, {
@@ -98,7 +101,7 @@ export async function requestOpenAIPdf(base, body, key, {
       }
       recovered = true;
       current = structuredClone(initial);
-      current.max_output_tokens = Math.min(sol?48000:100000, outputLimit);
+      current.max_output_tokens = Math.min(longContext?48000:100000, outputLimit);
       current.input.push({role: 'user', content: [{type: 'input_text', text:
         'The previous output failed JSON or English-language validation. Return a complete, concise JSON object with selectedSections and nonempty summary fields. Translate Chinese source text into faithful English in every generated field. Do not include Markdown or commentary.'}]});
     }

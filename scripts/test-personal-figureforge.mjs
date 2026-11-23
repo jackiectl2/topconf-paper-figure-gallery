@@ -74,6 +74,9 @@ test('localhost Gemini relay uses native API, never bearer authorization or logg
     assert.equal(openaiCount.status,200);
     assert.equal(calls[2].url,'https://api.openai.com/v1/responses/input_tokens');
     assert.equal(calls[2].headers.Authorization,'Bearer fake-test-key');
+    const astraCount=await fetch(origin+'/api/openai-count',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','x-openai-api-key':'fake-test-key','x-openai-model':'gpt-6.2-astra'},body:JSON.stringify({model:'gpt-6.2-astra',input:[]})});
+    assert.equal(astraCount.status,200,'GPT-6.2 Astra input counting is allowed');
+    calls.pop();
     assert.match(calls[0].url,/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-image:generateContent$/);
     assert.equal(calls[0].headers['x-goog-api-key'],'fake-test-key');
     assert.equal('Authorization' in calls[0].headers,false);

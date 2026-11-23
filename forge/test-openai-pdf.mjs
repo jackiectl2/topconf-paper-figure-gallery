@@ -38,6 +38,14 @@ for(const content of [
   });
 }
 
+test('GPT-6.2 Astra gets the long-context output allowance and input counting',async()=>{
+  const requests=[];
+  await requestOpenAIPdf('https://api.openai.com/v1',{...bodyFor([{type:'input_text',text:'x'}]),model:'gpt-6.2-astra'},'test-key',{fetchImpl:async(url,options)=>{requests.push(JSON.parse(options.body));return complete();}});
+  assert.equal(requests[0].max_output_tokens,48000);
+  const count=await countOpenAIPdfTokens('http://127.0.0.1:8767',{...bodyFor([{type:'input_text',text:'x'}]),model:'gpt-6.2-astra'},'fake-key',{fetchImpl:async()=>new Response(JSON.stringify({input_tokens:12}))});
+  assert.equal(count,12);
+});
+
 test('GPT input count forwards the exact multimodal request and rejects invalid counts',async()=>{
   const body=bodyFor([{type:'input_file',filename:'paper.pdf',file_data:'data:application/pdf;base64,PDF_FIXTURE'}]);
   const count=await countOpenAIPdfTokens('http://127.0.0.1:8767',body,'fake-key',{fetchImpl:async(url,options)=>{

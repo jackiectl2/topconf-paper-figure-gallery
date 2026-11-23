@@ -83,9 +83,10 @@ try{
     c.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     return {width:e.getBoundingClientRect().width,need:Math.max(...[...e.options].map(o=>c.measureText(o.text).width))+parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+16};});
   assert.ok(fit.width>=fit.need,`#figureTextMode is ${fit.width}px but needs ${fit.need}px`);
+  // Switching the mode re-runs Step 1 on the loaded PDF, like changing the figure type; no re-upload.
   await page.locator('#figureTextMode').selectOption('heavy');
-  await page.locator('#pdfFile').setInputFiles({name:'synthetic-heavy.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nheavy fixture')});
   for(let i=0;i<150&&responses.length<2;i++) await page.waitForTimeout(100);
+  assert.equal(responses.length,2,'switching the text mode re-parses the loaded PDF');
   await page.waitForFunction(()=>document.querySelector('#contentModeHint')?.dataset.state==='success',{timeout:15000});
   const heavy=responses[1].input[0].content[1].text;
   assert.match(heavy,/Summarize explicit figure requirements, method stages, key modules and their inputs and outputs, and method dimensions, hyperparameters, equations, and variables\./);

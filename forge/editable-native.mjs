@@ -122,7 +122,8 @@ const cubicPoint=(a,b,c,d,t)=>{
 };
 export function editableShapeFrame(n) {
   if(['path','polyline','line'].includes(n.type)){
-    const paths=n.type==='path'?parseEditablePath(n.d):null;
+    // Points win over d, as in geometrySegments: a path node holding polygon points has no d.
+    const paths=n.type==='path'&&!n.points?parseEditablePath(n.d):null;
     const coords=paths?paths.flatMap(p=>[p.start,...p.commands.flatMap(c=>
       c.type==='cubic'?[c.c1,c.c2,c.end]:[c.end])]):geometrySegments(n).flatMap(p=>p.points);
     if(!coords.length)return null;
@@ -224,11 +225,13 @@ function shapeXml(n,id,unit,media){
   if(['path','polyline','line'].includes(n.type)){
     const paths=geometrySegments(n);
     if(!paths.length) return '';
-    const editablePaths=n.type==='path'?parseEditablePath(n.d):null;
+    const editablePaths=n.type==='path'&&!n.points?parseEditablePath(n.d):null;
     // Control points bound every cubic, including extrema between sampled
     // positions. Using sampled bounds can put OOXML control points outside
     // the custom geometry viewport and clip circular arrows.
-    const frame=editableShapeFrame(n),minX=frame.x,minY=frame.y;
+    const frame=editableShapeFrame(n);
+    if(!frame) return '';
+    const minX=frame.x,minY=frame.y;
     x=minX;y=minY;w=frame.w;h=frame.h;
     let pathXml=(editablePaths||paths).map(p=>{
       if(editablePaths){

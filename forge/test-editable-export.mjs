@@ -78,6 +78,13 @@ const pathList=compoundXml.match(/<a:pathLst>([\s\S]*?)<\/a:pathLst>/)[1];
 assert.equal((pathList.match(/<a:path /g)||[]).length,2,'closed compound contours share one fill; open contours remain separate');
 assert.equal((pathList.match(/<a:close\/>/g)||[]).length,2,'both hole and outline are preserved');
 assert.match(pathList,/fill="none"/,'open contour remains unfilled');
+// A path node that carries polygon points and no d (older scenes) must export instead of
+// failing the whole PPTX with "Cannot read properties of null (reading 'x')".
+const pointsPath=await buildNativePptx({canvas:scene.canvas,nodes:[{type:'path',d:null,points:'600,40 700,40 650,120',closed:true,
+  fill:'#ff0000',stroke:'#222222',strokeWidth:1}]},zipStore);
+const pointsList=Buffer.from(await pointsPath.arrayBuffer()).toString('utf8').match(/<a:pathLst>([\s\S]*?)<\/a:pathLst>/)[1];
+assert.equal((pointsList.match(/<a:lnTo>/g)||[]).length,2,'the triangle keeps its three corners');
+assert.match(pointsList,/<a:close\/>/,'the triangle stays closed and fillable');
 const vsdx = zipStore(sceneToVsdxFiles(scene, 'Arial'));
 const comicVsdxPage=sceneToVsdxFiles(scene,'Comic Sans MS').find(part=>part.name==='visio/pages/page1.xml');
 assert.match(comicVsdxPage.data,/<Cell N="Font" V="Comic Sans MS"\/>/,

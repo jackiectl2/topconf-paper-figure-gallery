@@ -157,10 +157,53 @@ try{
   assert.equal(chatBodies.length,1,'entering Step 4 must wait for manual reconstruction');
   await page.evaluate(()=>{
     const state=window.__ffExportState;
+    state.svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><rect id="panel" data-role="panel" data-editable="true" x="20" y="20" width="500" height="300" fill="#ffffff"/><text id="label" data-role="label" data-editable="true" x="40" y="60" font-size="24">Paper component</text><polygon id="arrowhead" data-editable="true" points="600,40 700,40 650,120" fill="#ff0000"/></svg>';
+    state.scene=null;
+    window.__ffRefreshExportCard();
+  });
+  // Five export buttons: All formats first and selected by default, then the four single formats.
+  assert.deepEqual(await page.locator('#exportActions [data-export]').evaluateAll(b=>b.map(x=>x.dataset.export)),['all','svg','pptx','vsdx','drawio']);
+  assert.equal(await page.locator('#exportActions [data-export="all"]').getAttribute('aria-pressed'),'true');
+  assert.match(await page.locator('#exportActions [data-export="all"]').textContent(),/All/);
+  const allPromise=page.waitForEvent('download');
+  await page.locator('#exportConfirm').click();
+  const allExport=await allPromise;
+  const allZip=readFileSync(await allExport.path());
+  const allRecord=zipRecord(allZip);
+  assert.equal(allExport.suggestedFilename(),bitmapStem+'.zip');
+  assert.equal(allRecord.outputKind,'step4-all');
+  assert.deepEqual(zipNames(allZip),['svg','pptx','vsdx','drawio'].map(f=>bitmapStem+'.'+f).concat([bitmapStem+'-nosvg.png',bitmapStem+'-references.json']));
+  assert.deepEqual(allRecord.outputFiles,['svg','pptx','vsdx','drawio'].map(f=>bitmapStem+'.'+f));
+  assert.equal(allRecord.failedFormats,undefined);
+  for(const f of ['pptx','vsdx']) assert.equal(zipEntry(allZip,bitmapStem+'.'+f).readUInt32LE(0),0x04034b50,f+' is a real OOXML package');
+  assert.match(zipEntry(allZip,bitmapStem+'.drawio').toString(),/<mxfile/);
+  // The polygon becomes a closed polyline, so PPTX no longer fails on it.
+  const arrowhead=await page.evaluate(()=>window.__ffExportState.scene.nodes.find(n=>/650|600/.test(String(n.points||''))));
+  assert.equal(arrowhead.type,'polyline');
+  assert.equal(arrowhead.closed,true);
+  assert.match(await page.locator('#exportStatus').textContent(),/All 4 formats are ready/);
+  // One format failing leaves the others in the zip and names the failure in the status box.
+  await page.evaluate(()=>{
+    const state=window.__ffExportState;
+    state.svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><rect id="panel" data-role="panel" data-editable="true" x="20" y="20" width="500" height="300" fill="#ffffff"/><image id="crop" x="40" y="40" width="80" height="60" href="https://example.invalid/crop.png"/></svg>';
+    state.scene=null;
+    window.__ffRefreshExportCard();
+  });
+  const partialPromise=page.waitForEvent('download');
+  await page.locator('#exportConfirm').click();
+  const partialZip=readFileSync(await (await partialPromise).path());
+  const partialRecord=zipRecord(partialZip);
+  assert.deepEqual(partialRecord.outputFiles,[bitmapStem+'.svg',bitmapStem+'.drawio']);
+  assert.deepEqual(partialRecord.failedFormats.map(f=>f.format),['pptx','vsdx']);
+  assert.deepEqual(zipNames(partialZip),[bitmapStem+'.svg',bitmapStem+'.drawio',bitmapStem+'-nosvg.png',bitmapStem+'-references.json']);
+  assert.match(await page.locator('#exportStatus').textContent(),/SVG, draw\.io ready.*Failed: PPTX.*VSDX/);
+  await page.evaluate(()=>{
+    const state=window.__ffExportState;
     state.svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><rect id="panel" data-role="panel" data-editable="true" x="20" y="20" width="500" height="300" fill="#ffffff"/><text id="label" data-role="label" data-editable="true" x="40" y="60" font-size="24">Paper component</text></svg>';
     state.scene=null;
     window.__ffRefreshExportCard();
   });
+  await page.locator('#exportActions [data-export="svg"]').click();
   const bitmapExportPromise=page.waitForEvent('download');
   await page.locator('#exportConfirm').click();
   const bitmapExport=await bitmapExportPromise;
@@ -303,14 +346,16 @@ try{
   const exported=await exportPromise;
   const exportZip=readFileSync(await exported.path());
   const exportRecord=zipRecord(exportZip);
-  assert.equal(exportRecord.outputKind,'step4-svg');
+  // A new draft defaults to All formats: one <stem>.zip with the four files and the references record.
+  assert.equal(exportRecord.outputKind,'step4-all');
   assert.equal(exported.suggestedFilename(),svgStem+'.zip');
   assert.equal(exportRecord.outputFile,svgStem+'.svg');
+  assert.deepEqual(zipNames(exportZip),['svg','pptx','vsdx','drawio'].map(f=>svgStem+'.'+f).concat([svgStem+'-references.json']));
   assert.equal(exportRecord.sourceBitmapFile,undefined);
   assert.equal(exportRecord.draftId,svgRecord.draftId);
   assert.deepEqual(exportRecord.selectedReferenceIds,svgRecord.selectedReferenceIds);
   assert.match(zipEntry(exportZip,exportRecord.outputFile).toString(),/<svg/);
-  for(const format of ['drawio','pptx','vsdx']){
+  for(const format of ['svg','drawio','pptx','vsdx']){
     await page.locator(`#exportActions [data-export="${format}"]`).click();
     const promise=page.waitForEvent('download');
     await page.locator('#exportConfirm').click();
@@ -323,6 +368,7 @@ try{
     assert.equal(record.draftId,svgRecord.draftId);
     const output=zipEntry(bytes,record.outputFile);
     if(format==='drawio')assert.match(output.toString(),/<mxfile/);
+    else if(format==='svg')assert.match(output.toString(),/<svg/);
     else assert.equal(output.readUInt32LE(0),0x04034b50);
   }
   // Step 4 records carry the same stem.

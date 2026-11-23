@@ -329,7 +329,7 @@
     .recon-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:9px}
     .recon-status{flex-basis:100%;max-width:100%;padding:10px 14px;border:1px solid #c4b5fd;border-radius:10px;background:#f5f3ff;color:#4f46e5;font-size:14px;font-weight:750;line-height:1.6;overflow-wrap:anywhere}
     .recon-status:empty{display:none}
-    .export-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+    .export-actions{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:14px}
     .export-actions button{min-height:52px;padding:10px 12px;border:1px solid #dfe3f5;border-radius:12px;background:#fff;color:var(--ink);font:inherit;font-weight:700;cursor:pointer;transition:.16s ease}
     .export-actions button:hover{border-color:#667eea;box-shadow:0 0 0 3px rgba(102,126,234,.12);background:#f8f9ff}
     .export-actions button.selected{border-color:#667eea;box-shadow:0 0 0 3px rgba(102,126,234,.18);background:#f8f9ff}
@@ -355,7 +355,7 @@
     .export-progress-label{font-size:12px;color:#3730a3;margin-bottom:5px}
     .export-progress-track{height:8px;border-radius:999px;background:#e0e7ff;overflow:hidden}
     .export-progress-fill{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#6366f1,#4f46e5);transition:width .16s ease}
-    @media(max-width:760px){.export-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:760px){.export-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.export-actions button[data-export="all"]{grid-column:1/-1}}
 /* Keep model and canvas controls visually consistent. */
 #parseReasoningEffort,#visualReasoningEffort,#reconReasoningEffort,#reconModel,#figureRatio,#imageResolution,#analyzeModel,#imageProvider,#privateRefCount,#keySource,#geminiKeySource,#geminiPaperBudget,#panelSource,#slotFill,#figureTextMode{border:1px solid #d9d5ed;border-radius:10px;padding:10px 14px;background:#fff;color:#1f2937;min-height:42px;box-shadow:0 1px 2px #312e8108}
 /* The padded box needs more than the global 240px cap for the longest Gemini option. */
@@ -691,6 +691,7 @@
         </select>
       </div>
       <div class="export-actions" id="exportActions">
+        <button type="button" data-export="all" disabled><strong id="exportAllTitle">All</strong><small id="exportAllHint">All 4 formats in one zip</small></button>
         <button type="button" data-export="svg" disabled><strong>SVG</strong><small data-i18n="export.svg"></small></button>
         <button type="button" data-export="pptx" disabled><strong>PPTX</strong><small data-i18n="export.pptx"></small></button>
         <button type="button" data-export="vsdx" disabled><strong>VSDX</strong><small data-i18n="export.vsdx"></small></button>
@@ -894,7 +895,9 @@ function syncPersonalLabels(){
   optionText('#geminiPaperBudget','upstream','上游原样（整体 6,000）','Upstream (6,000 total)');
   $('#panelSourceLabel').textContent=refsText('面板数量','Panel count');
   $('#figureTextModeLabel').textContent=refsText('图中文字','Figure text');
-  $('#figureTextMode').title=refsText('第一步解析 PDF 时生效；切换后请重新上传 PDF','Applies when Step 1 parses the PDF; upload the PDF again after switching');
+  $('#figureTextMode').title=refsText('切换后会自动用新模式重新解析已上传的 PDF（第一步）','Switching re-parses the uploaded PDF in Step 1 with the new mode');
+  $('#exportAllTitle').textContent=refsText('全部','All');
+  $('#exportAllHint').textContent=refsText('4 种格式一起下载','All 4 formats in one zip');
   optionText('#panelSource','paper','按论文方法阶段','From the paper\'s method stages');
   optionText('#panelSource','reference','按参考图分区数（上游）','From reference zones (upstream)');
   $('#slotFillLabel').textContent=refsText('格子填充','Slot filling');
@@ -1504,6 +1507,7 @@ $('#targetDesc').oninput = ()=>localStorage.setItem('ff_target_desc', $('#target
 let pdfContext = null;
 let pdfInputCounts=[];
 let pdfIntentSeq = 0;
+const figureTextModeValue=()=>$('#figureTextMode').value==='heavy'?'heavy':'light';
 const TARGET_SECTION_HINTS = {
   overview:'research problem, core method, main contributions, key results, and applications',
   architecture:'model components, encoders and decoders, connections, data flow, tensors, inputs, and outputs',
@@ -1714,9 +1718,7 @@ async function callPdfParser(mode, payload){
     }
     return requestOpenAIPdf(base,request,key,{fetchImpl:fetchWithTimeout});
   };
-  const figureTextMode=$('#figureTextMode').value==='heavy'?'heavy':'light';
-  if(pdfContext) pdfContext.figureTextMode=figureTextMode;
-  const instruction=parserInstruction($('#target').value,$('#contentQuery').value.trim(),figureTextMode);
+  const instruction=parserInstruction($('#target').value,$('#contentQuery').value.trim(),figureTextModeValue());
   let r, body;
   if(mode==='text'){
     const ex=payload;
@@ -1836,7 +1838,7 @@ function setParseStatus(state){
 async function selectPdfContext(){
   if(!pdfContext || $('#contentMode').value==='free') return;
   pdfInputCounts=[];$('#pdfBudgetStatus').textContent='';
-  const seq=++pdfIntentSeq;
+  const seq=++pdfIntentSeq, parseTextMode=figureTextModeValue();
   const setHint = (key,vars)=>{ setParseStatus('loading'); $('#contentModeHint').textContent=tt(key,vars||{}); };
   clearParseErr();
   setHint('ps.sending');
@@ -1880,6 +1882,7 @@ async function selectPdfContext(){
     if(!result) throw new Error(tt('ps.allfailed',{m:parserModel()||'–',e:failures.join('；')}));
     if(seq!==pdfIntentSeq) return;
     renderPdfSummary(result);
+    pdfContext.figureTextMode=parseTextMode;
     setParseStatus('success');
     $('#contentModeHint').textContent=tt('ps.done');
     const n=result.selectedSections.length, f=pdfContext.fileName, m=parserModel();
@@ -1904,6 +1907,7 @@ function syncContentMode(reparse=true){
 $('#contentMode').onchange=()=>syncContentMode();
 $('#contentQuery').oninput=()=>{ if($('#contentMode').value==='custom'&&pdfContext) selectPdfContext(); };
 $('#target').addEventListener('change',()=>{ if(pdfContext && $('#contentMode').value!=='free') selectPdfContext(); });
+$('#figureTextMode').addEventListener('change',()=>{ if(pdfContext && $('#contentMode').value!=='free') selectPdfContext(); });
 $('#targetDesc').addEventListener('input',()=>{ if(pdfContext && $('#contentMode').value!=='free') selectPdfContext(); });
 $('#uploadBtn').onclick=()=>$('#pdfFile').click();
 $('#pdfFile').onchange=async e=>{
@@ -3328,7 +3332,7 @@ function auditSummaryText(res){
 
    Export packaging runs in the browser. A Step 3 draft waits for the user to
    enter Step 4; bitmap reconstruction then starts from the existing button. */
-window.__ffExportState = {svg:'', baseSvg:'', scene:null, target:'svg', font:FIGURE_FONT, source:'svg', bitmap:'', reconBitmap:'', recon:null, reconPending:false, reconFailed:false, reconError:'', hasStep3Output:false, reviewPending:false};
+window.__ffExportState = {svg:'', baseSvg:'', scene:null, target:'all', font:FIGURE_FONT, source:'svg', bitmap:'', reconBitmap:'', recon:null, reconPending:false, reconFailed:false, reconError:'', hasStep3Output:false, reviewPending:false};
 // Keep the Step 3 raster in a durable page-level slot.  The async reconstruction
 // can fail or refresh the export card without meaning that Step 3 lost its image.
 window.__ffStep3Bitmap = '';
@@ -3594,7 +3598,7 @@ function parseLegacySvgScene(svg){
         const corners = [applyMatrix(m,bbox.x,bbox.y), applyMatrix(m,bbox.x+bbox.width,bbox.y),
                          applyMatrix(m,bbox.x,bbox.y+bbox.height), applyMatrix(m,bbox.x+bbox.width,bbox.y+bbox.height)];
         const xs=corners.map(c=>c.x), ys=corners.map(c=>c.y);
-        nodes.push({type:tag==='polyline'?'polyline':'path',
+        nodes.push({type:tag==='path'?'path':'polyline',
           x:Math.min(...xs), y:Math.min(...ys),
           w:Math.max(...xs)-Math.min(...xs), h:Math.max(...ys)-Math.min(...ys),
           d:d||null, points:pts||null,
@@ -4674,13 +4678,20 @@ function figureFileStem(draft){
   const two=n=>String(n).padStart(2,'0');
   return `figure-forge-${FILE_MONTHS[at.getMonth()]}${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}`;
 }
-async function referenceDownloadBundle(filename,data,provenance,kind,sourceBitmap=null){
+const EXPORT_FORMATS=['svg','pptx','vsdx','drawio'];
+function exportFormatLabel(format){
+  return format==='all'?refsText('全部 4 种格式','All 4 formats'):format==='drawio'?'draw.io':String(format||'').toUpperCase();
+}
+async function referenceDownloadBundle(filename,data,provenance,kind,sourceBitmap=null,extra={}){
   const record=provenance || {version:1,draftId:crypto.randomUUID(),source:'external upload or preview',
     selectedReferenceIds:[],analysisReferenceIds:[],generationReferenceIds:[]};
   const manifest={...record,exportedAt:new Date().toISOString(),outputKind:kind,outputFile:filename};
-  const bytes=data instanceof Blob?new Uint8Array(await data.arrayBuffer())
-    :data instanceof Uint8Array?data:new TextEncoder().encode(String(data));
-  const files=[{name:filename,data:bytes}];
+  const toBytes=async value=>value instanceof Blob?new Uint8Array(await value.arrayBuffer())
+    :value instanceof Uint8Array?value:new TextEncoder().encode(String(value));
+  const files=[{name:filename,data:await toBytes(data)}];
+  for(const file of extra.files||[]) files.push({name:file.name,data:await toBytes(file.data)});
+  if(extra.files) manifest.outputFiles=files.map(f=>f.name);
+  if(extra.failed?.length) manifest.failedFormats=extra.failed;
   if(sourceBitmap){
     const bitmapBytes=sourceBitmap.data instanceof Blob?new Uint8Array(await sourceBitmap.data.arrayBuffer()):sourceBitmap.data;
     files.push({name:sourceBitmap.name,data:bitmapBytes});
@@ -6114,7 +6125,7 @@ function showEditableExportStep(svgOrSource){
       reconError: src.reconError || (svg ? '' : current.reconError || ''),
       scene: svg ? ((src.source || 'svg')==='svg' ? parseSvgScene(svg) : parseBitmapSvgScene(svg)) : null,
       vectorScene:null, vectorSvg:'', fidelityScene:null, fidelitySvg:'', exportMode:'vector',
-      target: 'svg', font:FIGURE_FONT,
+      target: 'all', font:FIGURE_FONT,
     });
     if(current.scene && current.source==='svg') current.scene.svgSource=true;
     renderEditableExportCard();
@@ -6300,7 +6311,7 @@ async function importPrecisionScene(source, bitmap){
   markStep3Output(bitmapUrl);
   const st=ensureExportState();
   Object.assign(st,{source:'bitmap',svg,baseSvg:svg,vectorSvg:svg,vectorScene:scene,scene,
-    fidelityScene:null,fidelitySvg:'',exportMode:'vector',target:'pptx',font:FIGURE_FONT,
+    fidelityScene:null,fidelitySvg:'',exportMode:'vector',target:'all',font:FIGURE_FONT,
     reconPending:false,reconFailed:false,reconError:'',
     recon:{qualityState:'needs-review',origin:'desktop-measured-scene'}});
   renderEditableExportCard();
@@ -6324,7 +6335,7 @@ function initEditableExport(){
     st.target=btn.dataset.export; syncExportSelection();
     // Not written into the status box: that would clear the progress bar or the download
     // link an in-flight export had put there.
-    st.selectionNote = tt('export.selection',{format:st.target.toUpperCase()});
+    st.selectionNote = tt('export.selection',{format:exportFormatLabel(st.target)});
   });
   $('#exportConfirm')?.addEventListener('click', async ()=>{
     const st=window.__ffExportState;
@@ -6341,13 +6352,13 @@ function initEditableExport(){
     const setStatus=(k,vars)=>{ setExportStatus(status, tt(k,vars)); };
     // Declared before anything uses it: the progress helpers below need the format name,
     // and a const in the temporal dead zone would throw and skip the bar entirely.
-    const fmtName = (target==='drawio') ? 'drawio' : target.toUpperCase();
+    const fmtName = exportFormatLabel(target);
     showExportProgress(status, '');
     setExportProgress(status, 0.08);
     const scene=st.scene || (st.scene = (function(){ try{ return st.source==='svg' ? parseSvgScene(st.svg) : parseBitmapSvgScene(st.svg); }catch(e){ return null; } })());
     setExportProgress(status, 0.34);
     if(!scene){
-      setStatus('export.failedDetail',{format:target.toUpperCase(),msg:'Editable scene could not be parsed'});
+      setStatus('export.failedDetail',{format:exportFormatLabel(target),msg:'Editable scene could not be parsed'});
       return;
     }
     if(st.source==='svg') scene.svgSource=true;
@@ -6365,17 +6376,26 @@ function initEditableExport(){
     ];
     try{
       const stem=figureFileStem(st.provenance);
-      let dlName = `${stem}.` + (target==='drawio' ? 'drawio' : target);
-      let dlData = null, dlMime = '';
-      if(target==='svg'){
-        dlData = st.svg; dlMime = 'image/svg+xml;charset=utf-8';
-      } else if(target==='drawio'){
-        dlData = sceneToDrawio(scene); dlMime = 'application/xml;charset=utf-8';
-      } else if(target==='pptx'){
-        dlData = await buildNativePptx(scene, zipStore); dlMime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-      } else if(target==='vsdx'){
-        dlData = zipStore(sceneToVsdxFiles(scene, fontChoice)); dlMime = 'application/vnd.ms-visio.drawing';
+      // "All" builds the four formats one by one; a format that fails is reported and the rest still ship.
+      const formats=target==='all'?EXPORT_FORMATS:[target];
+      const built=[], failed=[];
+      for(const format of formats){
+        try{
+          let data;
+          if(format==='svg') data=st.svg;
+          else if(format==='drawio') data=sceneToDrawio(scene);
+          else if(format==='pptx') data=await buildNativePptx(scene, zipStore);
+          else if(format==='vsdx') data=zipStore(sceneToVsdxFiles(scene, fontChoice));
+          else throw new Error('Unknown export format');
+          built.push({format,name:`${stem}.${format}`,data});
+        }catch(err){
+          if(formats.length===1) throw err;
+          console.warn('editable export failed for one format');
+          failed.push({format,error:safeExportError(err)});
+        }
+        setExportProgress(status, 0.34+0.5*(built.length+failed.length)/formats.length);
       }
+      if(!built.length) throw new Error(failed.map(f=>`${exportFormatLabel(f.format)}: ${f.error}`).join('; '));
       let sourceBitmap=null;
       if(st.source==='bitmap' && st.provenance?.source==='FigureForge Step 3' && st.provenance.draftFormat==='image'){
         if(!st.bitmap) throw new Error('Original Step 3 bitmap is unavailable.');
@@ -6385,17 +6405,23 @@ function initEditableExport(){
         const ext=bitmap.type.includes('webp')?'webp':/jpe?g/.test(bitmap.type)?'jpg':'png';
         sourceBitmap={name:`${stem}-nosvg.${ext}`,data:bitmap};
       }
-      const bundle=await referenceDownloadBundle(dlName,dlData,st.provenance,'step4-'+target,sourceBitmap);
+      const [first,...rest]=built;
+      const bundle=await referenceDownloadBundle(first.name,first.data,st.provenance,'step4-'+target,sourceBitmap,
+        target==='all'?{files:rest,failed}:{});
       downloadBlob(bundle.name,bundle.archive);
       setExportProgress(status, 100);
       // also offered as a link, so the result is visible even if the automatic
       // download was blocked or dropped
       offerDownload(status, bundle.name, bundle.archive, 'application/zip');
-      setExportStatus(status, exportText('export.finished',{format:target==='drawio'?'draw.io':target.toUpperCase()}));
+      const ready=built.map(b=>exportFormatLabel(b.format));
+      setExportStatus(status, target!=='all' ? exportText('export.finished',{format:exportFormatLabel(target)})
+        : !failed.length ? refsText('4 种格式已生成——请在下方下载。','All 4 formats are ready - download them below.')
+        : refsText(`${ready.join('、')} 已生成，请在下方下载。失败：${failed.map(f=>`${exportFormatLabel(f.format)}（${f.error}）`).join('；')}`,
+          `${ready.join(', ')} ready - download below. Failed: ${failed.map(f=>`${exportFormatLabel(f.format)} (${f.error})`).join('; ')}`));
     }catch(err){
       console.warn('editable export failed');
       clearExportProgress(status);
-      setExportStatus(status, tt('export.failedDetail',{format:target==='drawio'?'draw.io':target.toUpperCase(),msg:safeExportError(err)}));
+      setExportStatus(status, tt('export.failedDetail',{format:exportFormatLabel(target),msg:safeExportError(err)}));
     }finally{
       setBusy(btn, false);
       if(status) status.classList.remove('export-busy');

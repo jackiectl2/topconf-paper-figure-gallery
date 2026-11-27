@@ -1,7 +1,7 @@
 import {nonelinearImageDimensions} from './nonelinear-image.mjs';
 
 export const FIGURE_RATIOS = Object.freeze({
-  '16:9':[16,9], '3:2':[3,2], '4:3':[4,3], '1:1':[1,1]
+  '21:9':[21,9], '16:9':[16,9], '3:2':[3,2], '4:3':[4,3], '1:1':[1,1]
 });
 
 export function figureCanvas(ratio){
@@ -13,11 +13,20 @@ export function figureCanvas(ratio){
 export function imageRequestDimensions(provider,model,ratio,resolution='2K',nativeGemini=false){
   if(!FIGURE_RATIOS[ratio]) throw new Error(`Unsupported figure ratio: ${ratio}`);
   if(!['1K','2K','4K'].includes(resolution)) throw new Error(`Unsupported resolution: ${resolution}`);
-  if(nativeGemini) return {field:'gemini',aspectRatio:ratio,imageSize:resolution};
+  if(nativeGemini){
+    if(ratio==='21:9' && !/^gemini-(?:3-pro|3\.1-flash(?:-lite)?|2\.5-flash)-image(?:-preview)?$/i.test(model))
+      throw new Error(`Model ${model} has no verified ${ratio} ${resolution} output size. Select a supported model, ratio, or resolution.`);
+    return {field:'gemini',aspectRatio:ratio,imageSize:resolution};
+  }
   if(provider==='nonelinear'){
     const dimensions=nonelinearImageDimensions(model,ratio,resolution);
     if(dimensions) return dimensions;
   }
+  // Only the documented Gemini, NoneLinear, and GPT Image 2 paths have a
+  // 21:9 contract. Other hosted image models must not receive a guessed size.
+  if(ratio==='21:9' && ['ark','infistar'].includes(provider) &&
+     !/^gpt-image-2(?:\.5-(?:sunburst|flare))?(?:-\d{4}-\d{2}-\d{2})?$/i.test(model))
+    throw new Error(`Model ${model} has no verified ${ratio} ${resolution} output size. Select a supported model, ratio, or resolution.`);
   // Infistar's Seedream 5 channel rejects the generic 2K rectangle sizes.
   // These native sizes were checked against the returned bitmap pixels.
   if(provider==='infistar' && /^doubao-seedream-5-0-/i.test(model) && resolution==='2K'){
@@ -41,9 +50,9 @@ export function imageRequestDimensions(provider,model,ratio,resolution='2K',nati
   // https://developers.openai.com/api/docs/guides/image-generation#size-and-quality-options
   if(['oai','infistar','nonelinear'].includes(provider) && /^gpt-image-2(?:\.5-(?:sunburst|flare))?(?:-\d{4}-\d{2}-\d{2})?$/i.test(model)){
     const sizes={
-      '1K':{'16:9':'1280x720','3:2':'1152x768','4:3':'1024x768','1:1':'1024x1024'},
-      '2K':{'16:9':'2048x1152','3:2':'2304x1536','4:3':'2048x1536','1:1':'2048x2048'},
-      '4K':{'16:9':'3840x2160','3:2':'3456x2304','4:3':'3200x2400','1:1':'2816x2816'}
+      '1K':{'21:9':'1344x576','16:9':'1280x720','3:2':'1152x768','4:3':'1024x768','1:1':'1024x1024'},
+      '2K':{'21:9':'2352x1008','16:9':'2048x1152','3:2':'2304x1536','4:3':'2048x1536','1:1':'2048x2048'},
+      '4K':{'21:9':'3808x1632','16:9':'3840x2160','3:2':'3456x2304','4:3':'3200x2400','1:1':'2816x2816'}
     };
     if(/^gpt-image-2\.5-/i.test(model)){
       // The Infistar 2.5 channels returned 503 for smaller 1K rectangles;

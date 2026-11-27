@@ -91,7 +91,7 @@ try{
   const heavy=responses[1].input[0].content[1].text;
   assert.match(heavy,/Summarize explicit figure requirements, method stages, key modules and their inputs and outputs, and method dimensions, hyperparameters, equations, and variables\./);
   assert.match(heavy,/without their measured values\. Keep numbers that define the method itself\.\n/);
-  assert.match(heavy,/not by page number\. Make figurePrompt self-contained, concrete, and grounded in the paper\. Preserve facts and numbers; do not invent content\.\nReturn STRICT JSON only/);
+  assert.match(heavy,/not by page number\. Make figurePrompt self-contained, concrete, and grounded in the paper\. Preserve facts and numbers; do not invent content\.\nThe target bitmap canvas ratio is 16:9\..*\nReturn STRICT JSON only/);
   assert.doesNotMatch(heavy,/visual brief|at most five words|1,000 characters|belong in the caption|list of reports/);
   // Both modes keep the measured-results rule.
   assert.match(heavy,/Do not include measured results/);

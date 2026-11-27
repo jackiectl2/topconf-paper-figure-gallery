@@ -357,12 +357,12 @@
     .export-progress-fill{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#6366f1,#4f46e5);transition:width .16s ease}
     @media(max-width:760px){.export-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.export-actions button[data-export="all"]{grid-column:1/-1}}
 /* Keep model and canvas controls visually consistent. */
-#parseReasoningEffort,#visualReasoningEffort,#reconReasoningEffort,#reconModel,#figureRatio,#imageResolution,#analyzeModel,#imageProvider,#privateRefCount,#keySource,#geminiKeySource,#geminiPaperBudget,#panelSource,#slotFill,#figureTextMode{border:1px solid #d9d5ed;border-radius:10px;padding:10px 14px;background:#fff;color:#1f2937;min-height:42px;box-shadow:0 1px 2px #312e8108}
+#parseReasoningEffort,#visualReasoningEffort,#reconReasoningEffort,#reconModel,#paperFigureRatio,#figureRatio,#imageResolution,#analyzeModel,#imageProvider,#privateRefCount,#keySource,#geminiKeySource,#geminiPaperBudget,#panelSource,#slotFill,#figureTextMode{border:1px solid #d9d5ed;border-radius:10px;padding:10px 14px;background:#fff;color:#1f2937;min-height:42px;box-shadow:0 1px 2px #312e8108}
 /* The padded box needs more than the global 240px cap for the longest Gemini option. */
 #geminiPaperBudget,#panelSource,#slotFill,#figureTextMode{max-width:300px}
-#figureRatio,#imageResolution{min-width:110px}
+#paperFigureRatio,#figureRatio,#imageResolution{min-width:110px}
 #analyzeModel{flex:1;max-width:none;min-width:0}
-#figureRatio:focus-visible,#imageResolution:focus-visible,#analyzeModel:focus-visible,#reconModel:focus-visible,#reconReasoningEffort:focus-visible{outline:3px solid #c4b5fd;outline-offset:2px;border-color:#7c3aed}
+#paperFigureRatio:focus-visible,#figureRatio:focus-visible,#imageResolution:focus-visible,#analyzeModel:focus-visible,#reconModel:focus-visible,#reconReasoningEffort:focus-visible{outline:3px solid #c4b5fd;outline-offset:2px;border-color:#7c3aed}
 .private-picker{width:min(1000px,96vw);max-height:88vh;padding:20px;border:1px solid #c7d2fe;border-radius:16px;box-shadow:0 24px 70px #11182744}
 .private-picker::backdrop{background:#111827aa}
 .private-picker-head,.private-picker-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -415,6 +415,11 @@
             <label class="blab" for="figureTextMode" id="figureTextModeLabel">图中文字</label>
             <select id="figureTextMode"><option value="light" selected>Text Light Mode (default)</option><option value="heavy">Text Heavy Mode (upstream)</option></select>
           </div>
+          <div class="bfield">
+            <label class="blab" for="paperFigureRatio" data-i18n="img.ratio"></label>
+            <select id="paperFigureRatio" aria-label="Canvas ratio"><option value="16:9" selected>16:9</option><option value="21:9">21:9</option><option value="3:2">3:2</option><option value="4:3">4:3</option><option value="1:1">1:1</option></select>
+          </div>
+          <p class="bnote warn-inline" id="paperRatioStatus" role="status" hidden></p>
           <div class="bfield" id="targetDescRow" hidden>
             <span class="blab" data-i18n="target.desc"></span>
             <input type="text" id="targetDesc" data-i18n-ph="target.descPh">
@@ -594,6 +599,7 @@
         <div class="stp" id="stp2"><div class="ball">2</div><div class="lbl" data-i18n="stp2"></div></div>
       </div>
       <div id="analyzeBox"></div>
+      <p class="bnote" id="analyzeTokenStatus" role="status" aria-live="polite"></p>
     </section>
 
     <section class="box b-purple" style="margin-top:13px">
@@ -607,7 +613,7 @@
       <p class="bnote" id="geminiKeySourceStatus" role="status" hidden></p>
       <p class="bnote" id="imageProviderNote" hidden></p>
       <div class="bfield" id="modelRow" style="margin-top:11px"><span class="blab" id="modelLabel" data-i18n="modelLabel"></span><select id="model"></select></div>
-      <div class="bfield" id="imageDimensionsRow" style="margin-top:9px"><span class="blab" data-i18n="img.ratio"></span><select id="figureRatio"><option value="16:9" selected>16:9</option><option value="3:2">3:2</option><option value="4:3">4:3</option><option value="1:1">1:1</option></select><span class="blab" data-i18n="img.resolution"></span><select id="imageResolution"><option value="1K">1K</option><option value="2K">2K</option><option value="4K" selected>4K</option></select></div>
+      <div class="bfield" id="imageDimensionsRow" style="margin-top:9px"><span class="blab" data-i18n="img.ratio"></span><select id="figureRatio"><option value="16:9" selected>16:9</option><option value="21:9">21:9</option><option value="3:2">3:2</option><option value="4:3">4:3</option><option value="1:1">1:1</option></select><span class="blab" data-i18n="img.resolution"></span><select id="imageResolution"><option value="1K">1K</option><option value="2K">2K</option><option value="4K" selected>4K</option></select></div>
       <p class="bnote warn-inline" id="imageRatioWarn" hidden></p>
       <p class="bnote warn-inline" id="modelWarn" hidden></p>
       <p class="bnote" id="pdfModelHint" data-i18n="hint.model"></p>
@@ -1523,7 +1529,7 @@ function parserModel(){
   if(p==='custom') return $('#parseCustomModel').value.trim();
   return $('#parseModel').value.trim() || (c.chat||[])[0] || (c.vision||[])[0] || '';
 }
-function parserInstruction(target, query, textMode='light'){
+function parserInstruction(target, query, textMode='light', ratio=$('#paperFigureRatio').value){
   const label=TARGETS[target]?.promptLabel||TARGETS.overview.promptLabel;
   const detail=$('#targetDesc').value.trim();
   const focus=TARGET_SECTION_HINTS[target]||TARGET_SECTION_HINTS.overview;
@@ -1541,6 +1547,7 @@ function parserInstruction(target, query, textMode='light'){
   return `You are a scientific paper figure planner. Read the attached PDF and prepare reliable content for a ${label} figure.
 ${detail?`User guidance (source text; translate into English if needed): ${detail}\n`:''}${query?`Prioritize these user search terms (source text): ${query}\n`:''}Focus on ${focus}.
 ${exclusion}Select the most relevant sections and contiguous passages from the actual paper. Summarize explicit figure requirements, method stages, key modules and their inputs and outputs, and ${facts}. Retain title, abstract, and background only when needed to understand the figure. Order selectedSections by relevance to drawing, not by page number. ${figureRule}
+The target bitmap canvas ratio is ${ratio}. Shape only figurePrompt's visual layout and panel arrangement for this ratio; keep title, abstract, selectedSections and evidence independent of canvas shape. Do not specify pixel dimensions or add a visible ratio label.
 Return STRICT JSON only, with keys title, abstract, selectedSections (array of section, summary, evidence), and figurePrompt. Write EVERY generated string value in English, including the title, abstract, section names, summaries, evidence descriptions, and figurePrompt. Translate Chinese source passages into faithful English. Evidence may paraphrase the source in English and include page numbers. Do not copy Chinese characters into generated fields. No Markdown or commentary.`;
 }
 function parseResponseText(d){
@@ -1720,7 +1727,7 @@ async function callPdfParser(mode, payload){
     }
     return requestOpenAIPdf(base,request,key,{fetchImpl:fetchWithTimeout});
   };
-  const instruction=parserInstruction($('#target').value,$('#contentQuery').value.trim(),figureTextModeValue());
+  const instruction=parserInstruction($('#target').value,$('#contentQuery').value.trim(),figureTextModeValue(),pdfContext.requestRatio);
   let r, body;
   if(mode==='text'){
     const ex=payload;
@@ -1824,14 +1831,57 @@ async function callPdfParserCovered(mode,payload){
   return {title:results[0].title,abstract:results[0].abstract,selectedSections,visualModules,
     figurePrompt:results.map(r=>r.figurePrompt).filter(Boolean).join('\n\n')};
 }
-function renderPdfSummary(data){
+function pdfSummaryText(data){
   // Upstream layout (figure prompt, sections in the model's relevance order, title, abstract),
   // without upstream's 6-section and 12,000-character caps: every returned section is kept.
   const sections=Array.isArray(data.selectedSections)?data.selectedSections.filter(x=>x&&x.summary):[];
   if(!sections.length) throw new Error('解析模型没有返回相关章节摘要');
   const pieces=[data.figurePrompt&&`Figure prompt: ${data.figurePrompt}`,sections.map(x=>`[${x.section||'Relevant section'}] ${x.summary}${x.evidence?`\nEvidence: ${x.evidence}`:''}`).join('\n\n'),data.title&&`Title: ${data.title}`,data.abstract&&`Abstract highlights: ${data.abstract}`].filter(Boolean);
-  $('#paper').value=pieces.join('\n\n');
+  return pieces.join('\n\n');
+}
+function renderPdfSummary(data){
+  const sections=Array.isArray(data.selectedSections)?data.selectedSections.filter(x=>x&&x.summary):[];
+  $('#paper').value=pdfSummaryText(data);
   $('#pdfBudgetStatus').textContent+=` · all ${sections.length} returned sections kept · ${$('#paper').value.length.toLocaleString('en-US')} characters (no 6-section or 12,000-character cap)`;
+}
+let ratioPlanSeq=0;
+async function replanFigurePromptFromSummary(){
+  const context=pdfContext, data=context?.parsedResult;
+  if(!data || $('#contentMode').value==='free') return;
+  const status=$('#paperRatioStatus');
+  if($('#paper').value!==context.renderedText){
+    status.hidden=false;
+    status.textContent=refsText('论文文本已由你手动编辑。画布比例已切换，文本保持原样。','Paper text was edited manually. The new canvas ratio is selected, but your text was left unchanged.');
+    return;
+  }
+  const seq=++ratioPlanSeq, ratio=$('#paperFigureRatio').value;
+  status.hidden=false;status.textContent=refsText(`正在根据已提取的论文摘要更新 ${ratio} 的画图说明…`,`Updating the figure prompt for ${ratio} from the extracted paper summary…`);
+  try{
+    const model=parserModel(),base=baseURL(),key=cleanKey($('#key').value),provider=cfg();
+    const instruction=`Revise only figurePrompt for a ${ratio} bitmap canvas. Use the supplied paper summary as the sole content source. Preserve its method facts, use a visual layout suited to the ratio, and do not introduce pixel dimensions. Return STRICT JSON with one English string field: figurePrompt.\n\n${JSON.stringify({title:data.title,abstract:data.abstract,selectedSections:data.selectedSections,figurePrompt:data.figurePrompt})}`;
+    let response;
+    if(provider.proto==='anthropic'&&!relayBase()){
+      const body={model,max_tokens:12000,system:'Return strict JSON only, with all generated strings in English.',messages:[{role:'user',content:[{type:'text',text:instruction}]}]};
+      response=await fetchWithTimeout(base+'/v1/messages',{method:'POST',headers:anthropicHeaders(key),body:JSON.stringify(withReasoning(body,'parse'))});
+    }else{
+      const body={model,max_tokens:12000,temperature:0.1,messages:[{role:'system',content:'Return strict JSON only, with all generated strings in English.'},{role:'user',content:instruction}]};
+      response=await postJSON(base,'/chat/completions',withReasoning(body,'parse'),key);
+    }
+    const raw=await response.text();if(!response.ok) throw new Error(friendlyHttp(response.status,raw));
+    const payload=JSON.parse(raw),finish=payload.choices?.[0]?.finish_reason||payload.stop_reason;
+    if(['length','max_tokens'].includes(finish)) throw new Error('Figure prompt replanning exhausted its output budget.');
+    const revised=extractJSON(parseResponseText(payload)).figurePrompt;
+    if(typeof revised!=='string'||!revised.trim()||/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/u.test(revised)) throw new Error('The planner did not return an English figure prompt.');
+    if(seq!==ratioPlanSeq||context!==pdfContext||ratio!==$('#paperFigureRatio').value||$('#paper').value!==context.renderedText) return;
+    context.parsedResult={...data,figurePrompt:revised.trim()};
+    context.figurePromptRatio=ratio;
+    context.renderedText=pdfSummaryText(context.parsedResult);
+    $('#paper').value=context.renderedText;
+    status.textContent=refsText(`${ratio} 的画图说明已更新；提取的章节内容保持不变。`,`Figure prompt updated for ${ratio}; the extracted sections were kept.`);
+  }catch(error){
+    if(seq!==ratioPlanSeq) return;
+    status.textContent=refsText(`${ratio} 的画图说明未更新：`, `Figure prompt was not updated for ${ratio}: `)+error.message;
+  }
 }
 function setParseStatus(state){
   const el=$('#contentModeHint'); el.dataset.state=state;
@@ -1840,6 +1890,9 @@ function setParseStatus(state){
 async function selectPdfContext(){
   if(!pdfContext || $('#contentMode').value==='free') return;
   pdfInputCounts=[];$('#pdfBudgetStatus').textContent='';
+  pdfContext.requestRatio=$('#paperFigureRatio').value;
+  pdfContext.parsedResult=null;
+  ratioPlanSeq++;
   const seq=++pdfIntentSeq, parseTextMode=figureTextModeValue();
   const setHint = (key,vars)=>{ setParseStatus('loading'); $('#contentModeHint').textContent=tt(key,vars||{}); };
   clearParseErr();
@@ -1884,6 +1937,9 @@ async function selectPdfContext(){
     if(!result) throw new Error(tt('ps.allfailed',{m:parserModel()||'–',e:failures.join('；')}));
     if(seq!==pdfIntentSeq) return;
     renderPdfSummary(result);
+    pdfContext.parsedResult=result;
+    pdfContext.renderedText=$('#paper').value;
+    pdfContext.figurePromptRatio=pdfContext.requestRatio;
     pdfContext.figureTextMode=parseTextMode;
     setParseStatus('success');
     $('#contentModeHint').textContent=tt('ps.done');
@@ -1891,6 +1947,7 @@ async function selectPdfContext(){
     if(used==='text')      setExtractMetaKey('ps.meta2t', {f,m,n,c:(pdfText?pdfText.chars:0).toLocaleString()}, false);
     else if(used==='img')  setExtractMetaKey('ps.meta2i', {f,m,n,p:(pdfImgs?pdfImgs.pages:0)}, false);
     else                   setExtractMetaKey('ps.meta2',  {f,m,n}, false);
+    if(pdfContext.requestRatio!==$('#paperFigureRatio').value) await replanFigurePromptFromSummary();
   }catch(err){
     if(seq!==pdfIntentSeq) return;
     setParseStatus('error');
@@ -2317,6 +2374,8 @@ function syncImageRatioSupport(){
   if(mode!=='image') return;
   const p=$('#imageProvider').value==='gemini'?'gemini':$('#provider').value,model=p==='custom'?$('#customModel').value.trim():$('#model').value;
   if(!model) return;
+  // Keep the user's Step 1 ratio even when the chosen image model cannot render
+  // it. The warning below and the generation guard make that mismatch explicit.
   if(p==='nonelinear'){
     for(const option of $('#imageResolution').options){
       try{imageRequestDimensions(p,model,$('#figureRatio').value,option.value);}
@@ -2345,7 +2404,15 @@ function syncImageRatioSupport(){
   }
 }
 $('#model').onchange = e=>{if($('#imageProvider').value==='gemini')e.target.dataset.geminiModel=e.target.value;else localStorage.setItem('ff_model_'+$('#provider').value, e.target.value);syncImageRatioSupport();};
-$('#figureRatio').onchange=syncImageRatioSupport;
+function selectFigureRatio(ratio){
+  $('#paperFigureRatio').value=ratio;
+  $('#figureRatio').value=ratio;
+  ratioPlanSeq++;
+  syncImageRatioSupport();
+  replanFigurePromptFromSummary();
+}
+$('#paperFigureRatio').onchange=e=>selectFigureRatio(e.target.value);
+$('#figureRatio').onchange=e=>selectFigureRatio(e.target.value);
 $('#imageResolution').onchange=syncImageRatioSupport;
 $('#customModel').addEventListener('input',syncImageRatioSupport);
 function recordImageRoute(route,state){
@@ -2356,6 +2423,20 @@ function recordImageRoute(route,state){
 const FIGURE_FONT = 'Comic Sans MS';
 const ANALYZE_SYS = 'You are an expert scientific-figure design analyst. You receive one or more top-conference figures of the target visual type. Describe the observed visual grammar: panel divisions, density, element counts, borders, arrows, palette, typography and hierarchy. With multiple figures, infer recurring patterns without treating one as a layout master; with one figure, describe only what is visible. Return STRICT JSON only, with every generated string in English.';
 const RECON_SYS = 'You are a meticulous scientific-figure vectorization service. Reconstruct the supplied figure as a complete editable scene, preserving every visible primitive and its geometry. Return STRICT JSON only, never markdown or commentary. Never replace the scene with one full-canvas bitmap; split panels, borders, arrows, text, icons, charts and image regions into separate nodes.';
+function referenceAnalysisTokenLimit(){
+  const effort=reasoningEffort('visual');
+  return effort==='xhigh'?48000:effort==='high'?32000:16000;
+}
+function recordReferenceAnalysisUsage(data,limit,truncated){
+  const usage=data?.usage||{};
+  const used=usage.completion_tokens??usage.output_tokens;
+  const reasoning=usage.completion_tokens_details?.reasoning_tokens??usage.output_tokens_details?.reasoning_tokens;
+  const output=used===undefined?refsText('服务商未返回用量','usage unavailable'):`${Number(used).toLocaleString('en-US')} / ${limit.toLocaleString('en-US')} output tokens`;
+  const detail=reasoning===undefined?'':refsText(`（其中推理 token ${Number(reasoning).toLocaleString('en-US')}）`,` (including ${Number(reasoning).toLocaleString('en-US')} reasoning tokens)`);
+  const status=refsText('参考图分析：','Reference analysis: ')+output+detail+(truncated?refsText(' · 输出已截断',' · output truncated'):'')+'.';
+  $('#analyzeTokenStatus').textContent=status;
+  return status;
+}
 function buildAnalyzePrompt(n, idList){
   const ids = (idList||[]).join(', ');
   return `Here ${n===1?'is one top-conference paper figure':'are '+n+' top-conference paper figures'} of the target visual type for the figure I want to design.
@@ -2495,20 +2576,25 @@ async function analyzeReferences(){
   const uris=await refDataURIs();
   const c=cfg(), relay=relayBase();
   const useAnthropic=c.proto==='anthropic'&&!relay;
+  const tokenLimit=referenceAnalysisTokenLimit();
+  $('#analyzeTokenStatus').textContent='';
   let txt;
   if(useAnthropic){
     const blocks=uris.map(u=>{const p=dataURIToParts(u);return {type:'image',source:{type:'base64',media_type:p.media,data:p.data}};});
     blocks.push({type:'text',text:buildAnalyzePrompt(ordered.length, ordered)});
-    const body={model:$('#analyzeModel').value||$('#model').value,max_tokens:16000,system:ANALYZE_SYS,messages:[{role:'user',content:blocks}]};
+    const body={model:$('#analyzeModel').value||$('#model').value,max_tokens:tokenLimit,system:ANALYZE_SYS,messages:[{role:'user',content:blocks}]};
     const r=await fetchWithTimeout(baseURL()+'/v1/messages',{method:'POST',headers:anthropicHeaders(cleanKey($('#key').value)),body:JSON.stringify(withReasoning(body,'visual'))});
     txt=await r.text(); if(!r.ok) throw new Error(friendlyHttp(r.status,txt));
-    const d=JSON.parse(txt); txt=(d.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
+    const d=JSON.parse(txt),truncated=d.stop_reason==='max_tokens';
+    const usage=recordReferenceAnalysisUsage(d,tokenLimit,truncated);
+    if(truncated) throw new Error(tt('err.analyze3')+' '+usage);
+    txt=(d.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
   }else{
     const am = (mode==='image'&&passMode==='two') ? $('#analyzeModel').value : $('#model').value;
     if(!am) throw new Error(tt('analyze.needmodel'));
     const parts=uris.map(u=>({type:'image_url',image_url:{url:u}}));
     parts.push({type:'text',text:buildAnalyzePrompt(ordered.length, ordered)});
-    const body={model:am,temperature:0.2,max_tokens:16000,messages:[{role:'system',content:ANALYZE_SYS},{role:'user',content:parts}]};
+    const body={model:am,temperature:0.2,max_tokens:tokenLimit,messages:[{role:'system',content:ANALYZE_SYS},{role:'user',content:parts}]};
     if($('#provider').value==='ark' && !relayBase()) body.thinking={type:'disabled'};
     let r;
     try{ r=await postJSON(baseURL(),'/chat/completions',withReasoning(body,'visual'),cleanKey($('#key').value)); }
@@ -2519,7 +2605,9 @@ async function analyzeReferences(){
     }
     txt=await r.text(); if(!r.ok) throw new Error(friendlyHttp(r.status,txt));
     const d=JSON.parse(txt);
-    if(d.choices?.[0]?.finish_reason==='length') throw new Error(tt('err.analyze3'));
+    const truncated=d.choices?.[0]?.finish_reason==='length';
+    const usage=recordReferenceAnalysisUsage(d,tokenLimit,truncated);
+    if(truncated) throw new Error(tt('err.analyze3')+' '+usage);
     txt=d.choices?.[0]?.message?.content||'';
   }
   const j=omitGlobalTitle(extractJSON(txt));
@@ -2944,6 +3032,11 @@ $('#genBtn').onclick = async ()=>{
   $('#imageBudgetStatus').textContent='';
   const content = $('#paper').value.trim();
   if(!content){ showErr(tt('gen.content')); return; }
+  if(pdfContext?.parsedResult && $('#paper').value===pdfContext.renderedText &&
+     pdfContext.figurePromptRatio!==$('#paperFigureRatio').value){
+    showErr(refsText('画图说明仍使用之前的画布比例。请等待更新完成，或手动编辑论文文本后再生成。','The generated figure prompt still uses the previous canvas ratio. Wait for the prompt update, or edit the paper text before generating.'));
+    return;
+  }
   const p = $('#provider').value, c = cfg();
   const key = cleanKey($('#key').value);
   if(p!=='custom' && !/^[A-Za-z0-9\-_.=]+$/.test(key)){ showErr(tt('gen.keyfmt')); return; }

@@ -4,6 +4,8 @@
 export function nonelinearImageDimensions(model,ratio,resolution){
   const aspectSize=value=>({field:'size',value,aspectRatio:ratio});
   const pixels=value=>({field:'size',value});
+  if(ratio==='21:9' && !/^(?:gemini-(?:3-pro|3\.1-flash)-image(?:-preview)?|gemini-2\.5-flash-image(?:-preview)?|kling-(?:image-o1|v2(?:-new|-1)?)|gpt-image-2(?:\.5-(?:sunburst|flare))?(?:-\d{4}-\d{2}-\d{2})?|doubao-seedream-4(?:[.-][05])(?:-.+)?|doubao-seedream-5(?:[.-]0)-lite(?:-.+)?)$/i.test(model))
+    return undefined;
   if(/^gemini-(?:3-pro|3\.1-flash)-image(?:-preview)?$/i.test(model))
     return aspectSize(resolution);
   if(/^gemini-2\.5-flash-image(?:-preview)?$/i.test(model) && resolution==='1K')
@@ -22,9 +24,9 @@ export function nonelinearImageDimensions(model,ratio,resolution){
   // GPT Image 2 uses the upstream custom-size constraints in aspect-ratio.mjs.
   if(/^gpt-image-2(?:\.5-(?:sunburst|flare))?(?:-\d{4}-\d{2}-\d{2})?$/i.test(model)) return null;
   const sizes={
-    '1K':{'16:9':'1280x720','3:2':'1152x768','4:3':'1024x768','1:1':'1024x1024'},
-    '2K':{'16:9':'2048x1152','3:2':'2040x1360','4:3':'2048x1536','1:1':'2048x2048'},
-    '4K':{'16:9':'4096x2304','3:2':'4992x3328','4:3':'4608x3456','1:1':'4096x4096'}
+    '1K':{'21:9':'1512x648','16:9':'1280x720','3:2':'1152x768','4:3':'1024x768','1:1':'1024x1024'},
+    '2K':{'21:9':'3136x1344','16:9':'2048x1152','3:2':'2040x1360','4:3':'2048x1536','1:1':'2048x2048'},
+    '4K':{'21:9':'6240x2656','16:9':'4096x2304','3:2':'4992x3328','4:3':'4608x3456','1:1':'4096x4096'}
   };
   if(/^qwen-image$/i.test(model) && resolution==='1K'){
     const native={'16:9':'1664x928','3:2':'1584x1056','1:1':'1024x1024'};

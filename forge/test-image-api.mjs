@@ -14,6 +14,22 @@ for(const [ratio,height] of [['16:9',900],['3:2',1067],['4:3',1200],['1:1',1600]
   assert.equal(figureCanvas(ratio).height,height);
   assert.equal(verifyImageRatio(1600,height,ratio),true);
 }
+assert.deepEqual(figureCanvas('21:9'),{width:1600,height:686});
+assert.equal(verifyImageRatio(6336,2688,'21:9'),true);
+assert.deepEqual(imageRequestDimensions('gemini','gemini-3-pro-image','21:9','4K',true),
+  {field:'gemini',aspectRatio:'21:9',imageSize:'4K'});
+assert.deepEqual(geminiImageRequest('https://infistar.cc/v1','gemini-3-pro-image','Draw',[],
+  {aspectRatio:'21:9',imageSize:'4K'}).body.generationConfig.imageConfig,
+  {aspectRatio:'21:9',imageSize:'4K'});
+for(const [resolution,size] of [['1K','1344x576'],['2K','2352x1008'],['4K','3808x1632']]){
+  assert.deepEqual(imageRequestDimensions('oai','gpt-image-2.5-sunburst','21:9',resolution),
+    {field:'size',value:size});
+  const [width,height]=size.split('x').map(Number);
+  assert.equal(verifyImageRatio(width,height,'21:9'),true);
+  assert.equal(verifyImageResolution(width,height,resolution,size),true);
+}
+assert.throws(()=>imageRequestDimensions('oai','gpt-image-1','21:9','1K'),/no verified/);
+assert.throws(()=>imageRequestDimensions('gemini','unknown-image','21:9','4K',true),/no verified/);
 assert.deepEqual(imageRequestDimensions('ark','doubao-seedream-5-0','16:9','2K'),{field:'size',value:'2848x1600'});
 assert.deepEqual(imageRequestDimensions('ark','doubao-seedream-5-0','3:2','2K'),{field:'size',value:'2496x1664'});
 assert.deepEqual(imageRequestDimensions('ark','doubao-seedream-5-0','4:3','2K'),{field:'size',value:'2304x1728'});

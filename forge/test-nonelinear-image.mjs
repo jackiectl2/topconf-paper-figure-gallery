@@ -3,6 +3,15 @@ import {imageRequestDimensions,verifyImageRatio,verifyImageResolution} from './a
 import {compatibleImageRequest} from './image-api.mjs';
 
 let cases=0;
+assert.deepEqual(imageRequestDimensions('nonelinear','gemini-3-pro-image-preview','21:9','4K'),
+  {field:'size',value:'4K',aspectRatio:'21:9'});
+assert.deepEqual(imageRequestDimensions('nonelinear','kling-image-o1','21:9','2K'),
+  {field:'size',value:'2k',aspectRatio:'21:9'});
+assert.deepEqual(imageRequestDimensions('nonelinear','doubao-seedream-4-5-251128','21:9','2K'),
+  {field:'size',value:'3136x1344'});
+assert.throws(()=>imageRequestDimensions('nonelinear','Qwen-Image','21:9','1K'),/no verified/);
+assert.throws(()=>imageRequestDimensions('nonelinear','imagen-4.0-generate-001','21:9','1K'),/no verified/);
+assert.throws(()=>imageRequestDimensions('nonelinear','doubao-seedream-5-0-pro-260628','21:9','2K'),/no verified/);
 for(const model of ['gemini-3-pro-image-preview','gemini-3.1-flash-image-preview','gemini-3.1-flash-image']){
   for(const ratio of ['16:9','3:2','4:3','1:1']) for(const resolution of ['1K','2K','4K']){
     const dimensions=imageRequestDimensions('nonelinear',model,ratio,resolution);

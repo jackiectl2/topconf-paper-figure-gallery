@@ -1529,6 +1529,8 @@ function parserModel(){
   if(p==='custom') return $('#parseCustomModel').value.trim();
   return $('#parseModel').value.trim() || (c.chat||[])[0] || (c.vision||[])[0] || '';
 }
+// Owner rule (2026-12-25): no figure-wide title in figurePrompt, in Text Light and Text Heavy alike. The paper title stays in the title field.
+const FIGURE_PROMPT_NO_TITLE_RULE='figurePrompt must not ask for a figure-wide title, title banner, headline or standalone title row, and must not name the whole figure (no "titled ..." or "with the title ..."). Begin it with the actual diagram panels, using only compact panel headings where needed. The paper title belongs only in the title field.';
 function parserInstruction(target, query, textMode='light', ratio=$('#paperFigureRatio').value){
   const label=TARGETS[target]?.promptLabel||TARGETS.overview.promptLabel;
   const detail=$('#targetDesc').value.trim();
@@ -1548,6 +1550,7 @@ function parserInstruction(target, query, textMode='light', ratio=$('#paperFigur
 ${detail?`User guidance (source text; translate into English if needed): ${detail}\n`:''}${query?`Prioritize these user search terms (source text): ${query}\n`:''}Focus on ${focus}.
 ${exclusion}Select the most relevant sections and contiguous passages from the actual paper. Summarize explicit figure requirements, method stages, key modules and their inputs and outputs, and ${facts}. Retain title, abstract, and background only when needed to understand the figure. Order selectedSections by relevance to drawing, not by page number. ${figureRule}
 The target bitmap canvas ratio is ${ratio}. Shape only figurePrompt's visual layout and panel arrangement for this ratio; keep title, abstract, selectedSections and evidence independent of canvas shape. Do not specify pixel dimensions or add a visible ratio label.
+${FIGURE_PROMPT_NO_TITLE_RULE}
 Return STRICT JSON only, with keys title, abstract, selectedSections (array of section, summary, evidence), and figurePrompt. Write EVERY generated string value in English, including the title, abstract, section names, summaries, evidence descriptions, and figurePrompt. Translate Chinese source passages into faithful English. Evidence may paraphrase the source in English and include page numbers. Do not copy Chinese characters into generated fields. No Markdown or commentary.`;
 }
 function parseResponseText(d){
@@ -1858,7 +1861,7 @@ async function replanFigurePromptFromSummary(){
   status.hidden=false;status.textContent=refsText(`正在根据已提取的论文摘要更新 ${ratio} 的画图说明…`,`Updating the figure prompt for ${ratio} from the extracted paper summary…`);
   try{
     const model=parserModel(),base=baseURL(),key=cleanKey($('#key').value),provider=cfg();
-    const instruction=`Revise only figurePrompt for a ${ratio} bitmap canvas. Use the supplied paper summary as the sole content source. Preserve its method facts, use a visual layout suited to the ratio, and do not introduce pixel dimensions. Return STRICT JSON with one English string field: figurePrompt.\n\n${JSON.stringify({title:data.title,abstract:data.abstract,selectedSections:data.selectedSections,figurePrompt:data.figurePrompt})}`;
+    const instruction=`Revise only figurePrompt for a ${ratio} bitmap canvas. Use the supplied paper summary as the sole content source. Preserve its method facts, use a visual layout suited to the ratio, and do not introduce pixel dimensions. ${FIGURE_PROMPT_NO_TITLE_RULE} If the current figurePrompt asks for such a title, drop that request. Return STRICT JSON with one English string field: figurePrompt.\n\n${JSON.stringify({title:data.title,abstract:data.abstract,selectedSections:data.selectedSections,figurePrompt:data.figurePrompt})}`;
     let response;
     if(provider.proto==='anthropic'&&!relayBase()){
       const body={model,max_tokens:12000,system:'Return strict JSON only, with all generated strings in English.',messages:[{role:'user',content:[{type:'text',text:instruction}]}]};

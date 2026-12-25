@@ -67,6 +67,9 @@ try{
   assert.match(instruction,/Hyperparameters, dataset sizes, thresholds and other settings belong in the caption, not in the figure/);
   assert.match(instruction,/do not end with a list of reports, documents or deliverables/);
   assert.doesNotMatch(instruction,/method dimensions, hyperparameters|Keep numbers that define the method itself/);
+  // No figure-wide title in the figure prompt; the paper title stays in the title field.
+  const noTitleRule=/\nfigurePrompt must not ask for a figure-wide title, title banner, headline or standalone title row, and must not name the whole figure \(no "titled \.\.\." or "with the title \.\.\."\)\. Begin it with the actual diagram panels, using only compact panel headings where needed\. The paper title belongs only in the title field\.\nReturn STRICT JSON only/;
+  assert.match(instruction,noTitleRule);
   assert.equal(calls.length,1);
   assert.equal(calls[0].url,'https://api.openai.com/v1/responses/input_tokens');
   assert.equal(calls[0].headers.Authorization,'Bearer fake-test-key');
@@ -91,7 +94,9 @@ try{
   const heavy=responses[1].input[0].content[1].text;
   assert.match(heavy,/Summarize explicit figure requirements, method stages, key modules and their inputs and outputs, and method dimensions, hyperparameters, equations, and variables\./);
   assert.match(heavy,/without their measured values\. Keep numbers that define the method itself\.\n/);
-  assert.match(heavy,/not by page number\. Make figurePrompt self-contained, concrete, and grounded in the paper\. Preserve facts and numbers; do not invent content\.\nThe target bitmap canvas ratio is 16:9\..*\nReturn STRICT JSON only/);
+  assert.match(heavy,/not by page number\. Make figurePrompt self-contained, concrete, and grounded in the paper\. Preserve facts and numbers; do not invent content\.\nThe target bitmap canvas ratio is 16:9\..*\nfigurePrompt must not ask for a figure-wide title.*\nReturn STRICT JSON only/);
+  // Both modes keep the no-title rule.
+  assert.match(heavy,noTitleRule);
   assert.doesNotMatch(heavy,/visual brief|at most five words|1,000 characters|belong in the caption|list of reports/);
   // Both modes keep the measured-results rule.
   assert.match(heavy,/Do not include measured results/);

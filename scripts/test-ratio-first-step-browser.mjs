@@ -57,6 +57,10 @@ try{
   assert.equal(pdfCalls.length,1,'changing the ratio must not resend the PDF');
   assert.equal(replans.length,1);
   assert.doesNotMatch(JSON.stringify(replans[0]),/input_file|file_data|%PDF-1\.4/);
+  // The PDF planner and the ratio replanner both forbid a figure-wide title in figurePrompt.
+  assert.match(pdfCalls[0].input[0].content[1].text,/\nfigurePrompt must not ask for a figure-wide title, title banner, headline or standalone title row/);
+  const replanInstruction=replans[0].messages.at(-1).content;
+  assert.match(replanInstruction,/do not introduce pixel dimensions\. figurePrompt must not ask for a figure-wide title, title banner, headline or standalone title row, and must not name the whole figure .*The paper title belongs only in the title field\. If the current figurePrompt asks for such a title, drop that request\. Return STRICT JSON/);
   const replanned=await page.locator('#paper').inputValue();
   assert.match(replanned,/\[Method\] Input goes to encoder and output\./);
 
